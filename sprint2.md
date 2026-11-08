@@ -426,6 +426,199 @@ router ospf 1
  network 172.23.68.0 0.0.0.255 area 2
 ```
 
+- Configured *passive interfaces*, so OSPF Hello packets are only sent on interfaces connected to other OSPF devices. The networks on passive interfaces are still advertised, but no adjacency is formed through them:
+    - On the MLSs, *passive-interface default* made every interface passive, and *no passive-interface* re-enabled only the ones that need neighbours:
+        - *MLS1* and *MLS2*: *GigabitEthernet0/1* and the SVIs of VLANs 10, 20, 30 and 40;
+        - *MLS3*: *GigabitEthernet0/1* and the SVIs of VLANs 100 and 101;
+        - *MLS4*: the SVIs of VLANs 10, 20, 30, 40 and 100;
+        - *MLS5*: the SVIs of VLANs 10, 20, 30, 40 and 101.
+    - On the routers, the interfaces without OSPF neighbours were set as passive: *GigabitEthernet0/2* and *GigabitEthernet0/0/0* on *RT Oporto*, and *GigabitEthernet0/1* and *GigabitEthernet0/0/0* on *RT Warsaw*.
+
+- RT Oporto
+
+```
+router ospf 1
+ passive-interface GigabitEthernet0/2
+ passive-interface GigabitEthernet0/0/0
+```
+
+- HQ_MLS1 / HQ_MLS2
+
+```
+router ospf 1
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ no passive-interface Vlan10
+ no passive-interface Vlan20
+ no passive-interface Vlan30
+ no passive-interface Vlan40
+```
+
+- RT Warsaw
+
+```
+router ospf 1
+ passive-interface GigabitEthernet0/1
+ passive-interface GigabitEthernet0/0/0
+```
+
+- Warsaw_MLS3
+
+```
+router ospf 1
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ no passive-interface Vlan100
+ no passive-interface Vlan101
+```
+
+- Warsaw_MLS4
+
+```
+router ospf 1
+ passive-interface default
+ no passive-interface Vlan10
+ no passive-interface Vlan20
+ no passive-interface Vlan30
+ no passive-interface Vlan40
+ no passive-interface Vlan100
+```
+
+- Warsaw_MLS5
+
+```
+router ospf 1
+ passive-interface default
+ no passive-interface Vlan10
+ no passive-interface Vlan20
+ no passive-interface Vlan30
+ no passive-interface Vlan40
+ no passive-interface Vlan101
+```
+
+- Enabled OSPF *authentication*, so only devices with the same key can become neighbours:
+    - *area <area-id> authentication message-digest* enables authentication in each area the device belongs to;
+    - *ip ospf authentication-key* defines the key on each interface that forms an adjacency.
+
+**Note:** Authentication was not configured on the tunnel interface between *RT Oporto* and *RT Warsaw*, because the router model does not allow it.
+
+- RT Oporto
+
+```
+router ospf 1
+ area 0 authentication message-digest
+!
+interface GigabitEthernet0/0
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface GigabitEthernet0/1
+ ip ospf authentication-key 7 REC0MP2026#
+!
+```
+
+- HQ_MLS1 / HQ_MLS2
+
+```
+router ospf 1
+ area 0 authentication message-digest
+ area 1 authentication message-digest
+!
+interface vlan 10
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface vlan 20
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface vlan 30
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface vlan 40
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface GigabitEthernet0/1
+ ip ospf authentication-key 7 REC0MP2026#
+!
+```
+
+- RT Warsaw
+
+```
+router ospf 1
+ area 0 authentication message-digest
+!
+interface GigabitEthernet0/0
+ ip ospf authentication-key 7 REC0MP2026#
+!
+```
+
+- Warsaw_MLS3
+
+```
+router ospf 1
+ area 0 authentication message-digest
+!
+interface GigabitEthernet0/1
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 100
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 101
+ ip ospf authentication-key 7 REC0MP2026#
+!
+```
+
+- Warsaw_MLS4
+
+```
+router ospf 1
+ area 0 authentication message-digest
+ area 2 authentication message-digest
+!
+interface Vlan 100
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 101
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 10
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 20
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 30
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 40
+ ip ospf authentication-key 7 REC0MP2026#
+!
+```
+
+- Warsaw_MLS5
+
+```
+router ospf 1
+ area 0 authentication message-digest
+ area 2 authentication message-digest
+!
+interface Vlan 101
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 10
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 20
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 30
+ ip ospf authentication-key 7 REC0MP2026#
+!
+interface Vlan 40
+ ip ospf authentication-key 7 REC0MP2026#
+!
+```
+
 To confirm that OSPF was correctly configured, the following tests were carried out:
 
 - On *RT Oporto*, we ran the command *show ip ospf neighbor* to check that adjacencies were formed with *MLS1*, *MLS2* and, through the tunnel, with *RT Warsaw*:
@@ -449,6 +642,12 @@ Warsaw's local networks appear as *O IA* (inter-area) routes, which is the expec
 ![](prints/routing/OSPF-ABR.png)
 
 The output identifies the device as an *area border router* with interfaces in area 0 and in its local area.
+
+- On *MLS1*, we ran *show ip protocols* to verify which interfaces are passive:
+
+![](prints/routing/OSPF-Passive-MLS1.png)
+
+Only *GigabitEthernet0/1* and the SVIs of VLANs 10, 20, 30 and 40 are not listed as passive, as intended.
 
 #### 3.2 Connectivity Tests
 
@@ -505,6 +704,65 @@ router eigrp 1
  network 10.0.0.8 0.0.0.3
 ```
 
+- Configured *passive interfaces*, so EIGRP Hello packets are only sent on interfaces connected to other EIGRP routers:
+    - *RT Oporto* and the *Vault*: all physical interfaces, since their neighbours are reached through the tunnels;
+    - *BR2 Munich*: *GigabitEthernet0/2* and *GigabitEthernet0/0/0*;
+    - *Campus1 Munich*: *GigabitEthernet0/2*.
+
+- RT Oporto (HQ)
+
+```
+router eigrp 1
+ passive-interface GigabitEthernet0/0
+ passive-interface GigabitEthernet0/1
+ passive-interface GigabitEthernet0/2
+ passive-interface GigabitEthernet0/0/0
+```
+
+- BR2 Munich
+
+```
+router eigrp 1
+ passive-interface GigabitEthernet0/2
+ passive-interface GigabitEthernet0/0/0
+```
+
+- Campus1 Munich
+
+```
+router eigrp 1
+ passive-interface GigabitEthernet0/2
+```
+
+- Vault
+
+```
+router eigrp 1
+ passive-interface GigabitEthernet0/0
+ passive-interface GigabitEthernet0/2
+ passive-interface GigabitEthernet0/0/0
+```
+
+- Enabled EIGRP *MD5 authentication* on the link between *BR2 Munich* and *Campus1 Munich* (*GigabitEthernet0/0*), so only routers with the same key can become neighbours:
+    - *key chain EIGRP* creates the key chain, with *key 1* holding the shared key;
+    - *ip authentication mode eigrp 1 md5* enables MD5 authentication on the interface;
+    - *ip authentication key-chain eigrp 1 EIGRP* applies the key chain to the interface.
+
+**Note:** Authentication was not configured on the tunnel interfaces of *RT Oporto*, *BR2 Munich* and the *Vault*, because the router model does not allow it. For this reason, *RT Oporto* and the *Vault* have no EIGRP authentication, as all their neighbours are reached through tunnels.
+
+- BR2 Munich / Campus1 Munich
+
+```
+key chain EIGRP
+ key 1
+  key-string REC0MP2026#
+!
+interface GigabitEthernet0/0
+ ip authentication mode eigrp 1 md5
+ ip authentication key-chain eigrp 1 EIGRP
+!
+```
+
 To confirm that EIGRP was correctly configured, the following tests were carried out:
 
 - On *RT Oporto*, we ran the command *show ip eigrp neighbors* to check that neighbour relationships were formed with *BR2 Munich* and the *Vault* through the tunnel interfaces:
@@ -520,6 +778,12 @@ To confirm that EIGRP was correctly configured, the following tests were carried
 ![](prints/routing/EIGRP-Routes-Oporto.png)
 
 Munich's networks appear in the routing table with the code *D*, meaning they were learned through EIGRP.
+
+- On *RT Oporto*, we ran *show ip protocols* to verify which interfaces are passive:
+
+![](prints/routing/EIGRP-Passive-Oporto.png)
+
+All physical interfaces are listed as passive, leaving only the tunnel interfaces sending EIGRP packets.
 
 #### 4.2 Route Redistribution
 
@@ -577,7 +841,7 @@ These networks appear as *D EX* routes, meaning they are external routes redistr
 
 ![](prints/routing/Warsaw-Vault.png)
 
-As is presented, connectivity between hosts in all locations was achieved.
+As is presented, connectivity between hosts in all locations was achieved
 
 ## 5. PAT Configuration
 

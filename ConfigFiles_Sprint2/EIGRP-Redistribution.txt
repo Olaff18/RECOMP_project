@@ -1,27 +1,56 @@
 HQ
 
 router eigrp 1 
+passive-interface GigabitEthernet0/0
+passive-interface GigabitEthernet0/1
+passive-interface GigabitEthernet0/2
+passive-interface GigabitEthernet0/0/0
 network 10.0.0.4 0.0.0.3
 network 10.0.0.8 0.0.0.3
+
 
 BR2 Munich
 
 router eigrp 1
 network 10.0.0.4 0.0.0.3
+passive-interface GigabitEthernet0/2
+passive-interface GigabitEthernet0/0/0
 network 192.186.167.32 0.0.0.15 
 network 192.186.167.0 0.0.0.31 
 network 192.186.167.48 0.0.0.15 
 network 192.186.167.64 0.0.0.3
+!
+key chain EIGRP
+ key 1
+  key-string REC0MP2026#
+!
+interface GigabitEthernet0/0
+ ip authentication mode eigrp 1 md5
+ ip authentication key-chain eigrp 1 EIGRP
+!
 
 Campus1 Munich
 
 router eigrp 1
+passive-interface GigabitEthernet0/2
 network 192.186.167.64 0.0.0.3
 network 192.186.166.0 0.0.0.255
+!
+key chain EIGRP
+ key 1
+  key-string REC0MP2026#
+!
+interface GigabitEthernet0/0
+ ip authentication mode eigrp 1 md5
+ ip authentication key-chain eigrp 1 EIGRP
+!
 
 Vault 
 
 router eigrp 1
+passive-interface GigabitEthernet0/0
+passive-interface GigabitEthernet0/2
+passive-interface GigabitEthernet0/0/0
 network 10.0.0.8 0.0.0.3
 
 
