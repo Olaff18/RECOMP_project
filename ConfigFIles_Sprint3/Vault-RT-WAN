@@ -1,0 +1,51 @@
+ipv6 unicast-routing
+!
+interface GigabitEthernet0/1.100
+ description GATEWAY for DMZ Network in Vault Location
+ encapsulation dot1Q 100
+ ip address 10.31.111.1 255.255.255.0
+ ipv6 address 001:AAA:1:10::1/64
+ ipv6 address fe80::1 link-local
+ no shutdown
+!
+interface GigabitEthernet0/1
+ no shutdown
+!
+router eigrp 1
+ network 10.31.111.0 0.0.0.255
+!
+ip access-list extended Vault-Inbound-ACL 
+    10 permit udp host 209.165.200.158 host 203.0.113.1 eq bootps 
+    20 deny ip 0.0.0.0 0.255.255.255 any
+    30 deny ip 10.0.0.0 0.255.255.255 any
+    40 deny ip 127.0.0.0 0.255.255.255 any
+    50 deny ip 169.254.0.0 0.0.255.255 any
+    60 deny ip 172.16.0.0 0.15.255.255 any
+    70 deny ip 192.168.0.0 0.0.255.255 any
+    80 deny ip 192.186.166.0 0.0.1.255 any
+    90 deny ip 224.0.0.0 15.255.255.255 any
+    100 deny ip 240.0.0.0 15.255.255.255 any
+    110 deny ip host 203.0.113.2 any
+    120 permit gre host 192.0.2.97 host 203.0.113.2 
+    130 permit gre host 193.136.60.147 host 203.0.113.2
+    140 permit gre host 209.165.200.129 host 203.0.113.2 
+    150 permit icmp any host 203.0.113.2 echo-reply
+    160 permit icmp any host 203.0.113.2 ttl-exceeded
+    170 permit icmp any host 203.0.113.2 unreachable
+    180 permit tcp any host 203.0.113.2 established
+    190 permit udp host 8.8.8.8 eq domain host 203.0.113.2
+    200 deny ip any host 203.0.113.2
+    210 deny ip any host 10.42.59.193
+    220 deny ip any host 10.42.59.197
+    230 deny ip any host 10.0.0.1
+    240 deny ip any host 10.0.0.5
+    250 deny ip any host 10.0.0.9
+    260 permit ip any any
+!
+interface GigabitEthernet0/0/0
+ ip access-group Vault-Inbound-ACL in
+!
+exit
+write memory
+!
+

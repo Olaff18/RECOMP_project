@@ -1,0 +1,37 @@
+hostname RT1-Vault
+!
+ipv6 unicast-routing
+!
+interface GigabitEthernet0/1.40
+ description GW Interface for Vault Users network
+ encapsulation dot1q 40
+ ipv6 address 2001:DB8:1:10::1/64
+ no shutdown
+!
+interface GigabitEthernet0/1
+ no shutdown
+!
+interface GigabitEthernet0/2.100
+ description WAN interface (Connection via DMZ)
+ encapsulation dot1q 100
+ ip address 10.31.111.6 255.255.255.0
+ ipv6 address 001:AAA:1:10::6/64
+ ipv6 address fe80::6 link-local
+ no shutdown
+!
+interface GigabitEthernet0/2
+ no shutdown
+!
+ip route 0.0.0.0 0.0.0.0 10.31.111.1
+!
+ipv6 dhcp pool USERs-Stateless
+ dns-server 001:AAA:1:10::5
+ domain-name RECOMP2627M1B03.recomp.com
+!
+interface GigabitEthernet0/1 
+ ipv6 nd other-config-flag
+ ipv6 dhcp server USERs-Stateless
+!
+end
+write memory
+!

@@ -1,0 +1,32 @@
+hostname Vault-SW10
+!
+vlan 40
+ name SERVERS
+!
+vlan 50
+ name NATIVE
+!
+vlan 99
+ name BLACKHOLE
+!
+interface range FastEthernet0/1-10
+ description ACCESS VLAN SERVERS
+ switchport mode access
+ switchport access vlan 40
+ no shutdown
+!
+interface range GigabitEthernet0/1
+ description UPLink to Vault RT1
+ switchport mode trunk
+ switchport trunk allowed vlan 40
+ switchport native vlan 50
+!
+interface range FastEthernet0/11-24, GigabitEthernet0/2
+ description NOT IN USE
+ switchport mode access
+ switchport access vlan 99
+ shutdown
+!
+end 
+write memory
+!
