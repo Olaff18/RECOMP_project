@@ -12,7 +12,7 @@
 
 ### 1. Vault
 
-#### 5.1 VLAN's configuration and connections
+#### 1.1 VLAN's configuration and connections
 
 To configure the VLANs in the Vault, we did the following:
 - On *SW10*, created *VLAN 40*, used by the internal network, *VLAN 50 (NATIVE)*, used for untagged traffic on the trunk, and *VLAN 99 (BLACKHOLE)*, used for the ports that are not in use.
@@ -58,7 +58,7 @@ To verify the configuration, we ran the command *show vlan brief* on both switch
 
 The VLANs were created with the intended names on each switch.
 
-#### 5.2 Configure Layer 2 Switch
+#### 1.2 Configure Layer 2 Switch
 
 To configure the ports on both switches, we did the following:
 - On *SW10*:
@@ -125,7 +125,7 @@ To verify the configuration, we ran the command *show interfaces trunk* on both 
 
 ![](prints/vault/Trunk-SW9.png)
 
-#### 5.3 Configure L3 router IP addresses
+#### 1.3 Configure L3 router IP addresses
 
 To configure the router interfaces, we did the following:
 - On the *Vault* router:
@@ -196,7 +196,7 @@ To verify the configuration, we ran the following commands on both routers:
 
 ![](prints/vault/IPv6-Interfaces.png)
 
-#### 5.4 DMZ
+#### 1.4 DMZ
 
 To create the DMZ, we did the following:
 - Connected the *DNS*, *FTP*, *HTTP* and *Email* servers to *SW9*, in *VLAN 100*.
@@ -239,7 +239,7 @@ To verify the configuration, the following tests were carried out:
 
 The network *10.31.111.0/24* appears with the code *D*, meaning it was learned through EIGRP from the *Vault* router.
 
-#### 5.5 Configure DHCP
+#### 1.5 Configure DHCP
 
 To configure DHCPv6 on *RT1* for the internal network, we did the following:
 - Created a DHCPv6 pool named *USERs-Stateless*, which provides:
@@ -271,7 +271,7 @@ To verify the configuration, the following tests were carried out:
 
 ![](prints/vault/DHCPv6-Host.png)
 
-#### 5.6 ACLs
+#### 1.6 ACLs
 
 To protect the *Vault* router from traffic coming from the Internet, we created the extended ACL *Vault-Inbound-ACL* and applied it inbound on *GigabitEthernet0/0/0*, the interface connected to the Internet. From top to bottom, the ACL does the following:
 - Line 10 permits DHCP traffic (*bootps*) from the provider's DHCP server (*209.165.200.158*), so the router can keep receiving its public address.
@@ -335,7 +335,7 @@ To verify the configuration, the following tests were carried out:
 
 ![](prints/vault/ACL-EIGRP.png)
 
-#### 5.7 Connectivity Tests
+#### 1.7 Connectivity Tests
 
 - DMZ server to the Vault gateway (IPv4/IPv6)
 
@@ -350,3 +350,47 @@ To verify the configuration, the following tests were carried out:
 ![](prints/vault/Host-DNS-IPv6.png)
 
 As is presented, connectivity was achieved.
+
+### 1. DNS configuration in the Vault
+
+#### 5.6 DNS configuration
+
+The DNS server in the DMZ (*10.31.111.5* / *2001:AAA:1:10::5*) is responsible for the Vault's domain and its subdomains:
+- *vault.recomp2627m1b03.recomp.com*
+- *www.vault.recomp2627m1b03.recomp.com*
+- *ftp.vault.recomp2627m1b03.recomp.com*
+- *mail.vault.recomp2627m1b03.recomp.com*
+
+To make these names resolvable, we did the following on the DNS server:
+- Created an *A record* (IPv4) and an *AAAA record* (IPv6) for each name, so it can be resolved over both protocols, matching the dual stack configuration of the servers:
+    - *vault* and *www.vault* point to the HTTP/HTTPS server;
+    - *ftp.vault* points to the FTP server;
+    - *mail.vault* points to the Email server.
+- Added an *NS record* for the Oporto domain, pointing to the Oporto DNS server, together with an *A record* for that server. This way, the Vault DNS server knows which server is responsible for Oporto's names and where to send those queries.
+
+| Name | Type | Value |
+| --- | --- | --- |
+| ftp.vault.recomp2627m1a01.recomp.com | A | 10.31.111.3 |
+| ftp.vault.recomp2627m1a01.recomp.com | AAAA | 2001:AAA:1:10::3 |
+| mail.vault.recomp2627m1a01.recomp.com | A | 10.31.111.4 |
+| mail.vault.recomp2627m1a01.recomp.com | AAAA | 2001:AAA:1:10::3 |
+| oporto.recomp2627m1a01.recomp.com | NS | 192.168.3.2 |
+| vault.recomp2627m1b03.recomp.com | A | 10.31.111.1 |
+| vault.recomp2627m1b03.recomp.com | AAAA | 2001:AAA:1:10::1 |
+| www.vault.recomp2627m1a01.recomp.com | A | 10.31.111.2 |
+| www.vault.recomp2627m1a01.recomp.com | AAAA | 2001:AAA:1:10::2 |
+
+![](prints/vault/DNS-Records.png)
+
+Since the hosts get their DNS settings from DHCP, the DHCPv6 pool on *RT1* was updated with the Vault's domain name and the address of the Vault DNS server:
+- *dns-server* is set to the DMZ DNS server (*2001:AAA:1:10::5*);
+- *domain-name* is set to *vault.recomp2627m1b03.recomp.com*, so the hosts can resolve the short names (for example *www*) without typing the full domain.
+
+- RT1-Vault
+
+```
+ipv6 dhcp pool USERs-Stateless
+ dns-server 2001:AAA:1:10::5
+ domain-name vault.recomp2627m1b03.recomp.com
+!
+```
