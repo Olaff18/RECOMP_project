@@ -5,8 +5,8 @@
 | Name                  | Student Number | Role / Site Responsibility |
 | --------------------- | -------------- | -------------------------- |
 | Nuno Cunha            | 1211689        | *Oporto (HQ)*              |
-| *João Fernandes*      | *1211681*      | *Warsaw (BR1)*             |
-| *Michał Binek*        | *1260224*      | *Munich (BR2)*             |
+| *João Fernandes*      | *1211681*      | *Warsaw (BR1)*  *Munich (BR2)*           |
+| *Michał Binek*        | *1260224*      |              |
 | *Francisco Magalhães* | *1170589*      | *The Vault*                |
 
 
@@ -394,3 +394,578 @@ ipv6 dhcp pool USERs-Stateless
  domain-name vault.recomp2627m1b03.recomp.com
 !
 ```
+
+### 2. Warsaw and Munich
+
+In this sprint, the Warsaw and Munich branches received:
+- a new server, connected to the branch router, that works as the *DNS*, *Email* and *Web* server of the site;
+- an access point for *IoT* devices in *VLAN 101*, protected with *WPA2-PSK*;
+- the IoT equipment requested by each branch: temperature control at *25 ºC* in Munich, and an alarm with at least two conditions in Warsaw.
+
+The routing protocols, PAT, DHCP and ACLs of both sites were updated to include the new networks.
+
+#### 2.1 Addressing
+
+Our group number is *G = 3*, so the blocks used are *192.168.103.0/27* (Warsaw servers), *192.168.103.32/27* (Warsaw IoT), *192.168.203.0/27* (Munich servers) and *192.168.203.32/27* (Munich IoT).
+
+| Network | Block | Gateway | Static addresses | DHCP range |
+| --- | --- | --- | --- | --- |
+| Warsaw servers | 192.168.103.0/27 | 192.168.103.30 (*BR1* Gi0/1) | Server: 192.168.103.1 | — |
+| Warsaw IoT (VLAN 101) | 192.168.103.32/27 | 192.168.103.33 (HSRP virtual IP) | *MLS4*: .34, *MLS5*: .35 | .36 – .62 |
+| Munich servers | 192.168.203.0/27 | 192.168.203.30 (*BR2* Gi0/2) | Server: 192.168.203.1 | — |
+| Munich IoT (VLAN 101) | 192.168.203.32/27 | 192.168.203.62 (*BR2* Gi0/1.101) | — | .33 – .61 |
+
+The address conventions are the following:
+- In both server networks, the server uses the first host address and the router uses the last one.
+- In Munich, the IoT gateway is the last host address, the same convention used by the other gateways of *BR2* since Sprint 1.
+- In Warsaw, the IoT network follows the convention of the other Warsaw VLANs: the first host address is the HSRP virtual IP, the second is *MLS4* and the third is *MLS5*.
+
+#### 2.2 Munich: server, routing and PAT
+
+To connect the Munich server, we did the following on *BR2*:
+- Configured *GigabitEthernet0/2* with the last address of the server network (*192.168.203.30/27*), marked it as *ip nat inside* and applied the ACL *SERVER-IN* inbound (see 2.8).
+- Added the server network and the IoT network to *EIGRP*. Both interfaces were made passive, since there are no routers behind them and EIGRP hellos should not be sent to the server or the IoT devices.
+- Added the line *permit 192.168.203.0 0.0.0.63* to *access-list 10*, which is used by PAT. A single /26 entry covers the server network (*.0/27*) and the IoT network (*.32/27*), so both can reach the Internet.
+
+The server was configured with the static address *192.168.203.1/27*, gateway *192.168.203.30* and DNS server *192.168.203.1* (itself).
+
+- BR2
+
+```
+interface GigabitEthernet0/2
+ description Munich server (DNS, Email, Web)
+ ip address 192.168.203.30 255.255.255.224
+ ip nat inside
+ ip access-group SERVER-IN in
+ no shutdown
+!
+router eigrp 1
+ network 192.168.203.0 0.0.0.31
+ network 192.168.203.32 0.0.0.31
+ passive-interface GigabitEthernet0/2
+ passive-interface GigabitEthernet0/1.101
+!
+access-list 10 permit 192.168.203.0 0.0.0.63
+!
+```
+
+To verify the configuration, the following tests were carried out:
+
+- On *BR2*, we ran *show ip interface brief* to confirm that *GigabitEthernet0/2* (server) and *GigabitEthernet0/1.101* (IoT) are *up/up* with the correct addresses:
+
+![](prints/sprint3_joao/01-BR2-int-brief.png)
+
+- On *BR1 (Warsaw)*, we ran *show ip route* to confirm that the two new Munich networks are learned through the tunnel. They appear as *O E2* because *RT Oporto* redistributes the EIGRP routes into OSPF:
+
+![](prints/sprint3_joao/02-BR1-route.png)
+
+- From the Munich server, we sent a *ping* to *8.8.8.8* and ran *show ip nat translations* on *BR2*. The server address *192.168.203.1* is translated to the public address of *BR2* (*193.136.60.147*):
+
+![](prints/sprint3_joao/03-PAT.png)
+
+#### 2.3 Warsaw: server, routing and PAT
+
+To connect the Warsaw server, we did the following on *BR1 (Warsaw)*:
+- Enabled *GigabitEthernet0/1*, which was shut down and unused since Sprint 1, and configured it with the last address of the server network (*192.168.103.30/27*). It was marked as *ip nat inside* and the ACL *SERVER-IN* was applied inbound (see 2.8).
+- Added the server network to *OSPF area 0*. *GigabitEthernet0/1* was already configured as a passive interface, so no OSPF hellos are sent to the server.
+- Added the line *permit 192.168.103.0 0.0.0.63* to *access-list 1*, used by PAT. As in Munich, a single /26 entry covers the server network and the IoT network.
+
+The server was configured with the static address *192.168.103.1/27*, gateway *192.168.103.30* and DNS server *192.168.103.1*. It is connected directly to the router with a cross-over cable.
+
+- BR1 (Warsaw)
+
+```
+interface GigabitEthernet0/1
+ description Warsaw server (DNS, Email, Web)
+ ip address 192.168.103.30 255.255.255.224
+ ip nat inside
+ ip access-group SERVER-IN in
+ no shutdown
+!
+router ospf 1
+ network 192.168.103.0 0.0.0.31 area 0
+!
+access-list 1 permit 192.168.103.0 0.0.0.63
+!
+```
+
+To verify the configuration, the following tests were carried out:
+
+- On *BR1*, we ran *show ip interface brief* to confirm that *GigabitEthernet0/1* is *up/up* with *192.168.103.30*. On *MLS5*, we ran *show standby brief* to confirm the gateway of the IoT network (see 2.7.2):
+
+![](prints/sprint3_joao/W01-BR1-MLS5.png)
+
+- On *BR2 (Munich)*, we ran *show ip route* to confirm that the two Warsaw networks are learned through the tunnel. They appear as *D EX* because *RT Oporto* redistributes the OSPF routes into EIGRP:
+
+![](prints/sprint3_joao/W02-BR2-route.png)
+
+- From the Warsaw server, we sent a *ping* to *8.8.8.8* and ran *show ip nat translations* on *BR1*. The server address *192.168.103.1* is translated to the public address of *BR1* (*192.0.2.97*):
+
+![](prints/sprint3_joao/W03-PAT.png)
+
+#### 2.4 Server configuration (HTTP and Email)
+
+On both servers, we did the following:
+- **HTTP:** turned on the *HTTP* and *HTTPS* services and edited *index.html* so the page shows the name of the city:
+  - Munich: *&lt;h1&gt;Munich&lt;/h1&gt;&lt;p&gt;RECOMP M1B03 - Munich branch web server&lt;/p&gt;*
+  - Warsaw: *&lt;h1&gt;Warsaw&lt;/h1&gt;&lt;p&gt;RECOMP M1B03 - Warsaw branch web server&lt;/p&gt;*
+- **Email:** turned on the *SMTP* and *POP3* services, set the domain name to *mail.munich.recomp2627m1b03.recomp.com* or *mail.warsaw.recomp2627m1b03.recomp.com*, and created three user accounts on each site: *user1*, *user2* and *user3*.
+
+To verify the configuration, the following tests were carried out:
+
+- Munich server, *HTTP* and *HTTPS* services turned on:
+
+![](prints/sprint3_joao/04-Server-HTTP.png)
+
+- On a Munich PC, the web page was opened by name (*www.munich.recomp2627m1b03.recomp.com*):
+
+![](prints/sprint3_joao/05-Munich-web.png)
+
+- Munich server, *Email* service with the domain and the three users:
+
+![](prints/sprint3_joao/06-Server-EMAIL.png)
+
+- An email was sent between two Munich users and received by the destination:
+
+![](prints/sprint3_joao/07-Munich-email.png)
+
+- Warsaw server, *HTTP* and *HTTPS* services turned on:
+
+![](prints/sprint3_joao/W04-Server-HTTP.png)
+
+- On *Warsaw-STAFF*, the web page was opened by name (*www.warsaw.recomp2627m1b03.recomp.com*):
+
+![](prints/sprint3_joao/W05-Warsaw-web.png)
+
+- Warsaw server, *Email* service with the domain and the three users:
+
+![](prints/sprint3_joao/W06-Server-EMAIL.png)
+
+- *user1* (on *Warsaw-STAFF*) sent an email to *user2* (on *Warsaw-ACCOUNTING*). The mail client resolved *mail.warsaw.recomp2627m1b03.recomp.com* through the Warsaw DNS server (*192.168.103.1*), and the message was received:
+
+![](prints/sprint3_joao/W07-Warsaw-email.png)
+
+#### 2.5 DNS configuration in Warsaw and Munich
+
+The statement uses *recomp2627m1a01.recomp.com* as an example. For our class and group (*m1b*, group 3), the domain is *recomp2627m1b03.recomp.com*.
+
+Each server's DNS service was turned on with the following records:
+
+| Name | Type | Value (Munich) | Value (Warsaw) |
+| --- | --- | --- | --- |
+| *&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
+| www.*&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
+| mail.*&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
+| recomp2627m1b03.recomp.com | NS | dns.oporto.recomp2627m1b03.recomp.com | dns.oporto.recomp2627m1b03.recomp.com |
+| dns.oporto.recomp2627m1b03.recomp.com | A | 192.168.3.2 | 192.168.3.2 |
+
+The three *A* records make the site's own names point to the site server, which hosts the Web and Email services.
+
+The statement also says that each server "knows the Oporto DNS Server". The Oporto DNS server is the top-level server for *recomp2627m1b03.recomp.com*, so we added:
+- an *NS* record that delegates the group domain to *dns.oporto.recomp2627m1b03.recomp.com*;
+- an *A* record (glue record) with that server's address (*192.168.3.2*).
+
+The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no option to configure a forwarder, so the *DNS Forward to 8.8.8.8* could not be configured. This is documented in 2.9.
+
+To verify the configuration, the following tests were carried out:
+
+- Munich server, DNS records:
+
+![](prints/sprint3_joao/08-Server-DNS.png)
+
+- On a Munich PC, *nslookup www.munich.recomp2627m1b03.recomp.com* is answered by *192.168.203.1*:
+
+![](prints/sprint3_joao/09-Munich-nslookup.png)
+
+- Warsaw server, DNS records:
+
+![](prints/sprint3_joao/W08-Server-DNS.png)
+
+- On *Warsaw-STAFF*, *nslookup www.warsaw.recomp2627m1b03.recomp.com* is answered by *192.168.103.1*:
+
+![](prints/sprint3_joao/W09-Warsaw-nslookup.png)
+
+#### 2.6 DHCP: domain name and DNS server
+
+The hosts get their DNS settings from DHCP, so every DHCP pool of both sites was updated with:
+- *dns-server*: the site's DNS server;
+- *domain-name*: the site's subdomain.
+
+The statement does not say which domain name the DHCP should give. We used the site subdomain (*munich.recomp2627m1b03.recomp.com* and *warsaw.recomp2627m1b03.recomp.com*), the same approach used for the Vault (*vault.recomp2627m1b03.recomp.com*). This way, a host can reach a local service by its short name (for example *www*), and the group domain stays the parent of all sites.
+
+| Site | Device | Pools | DNS server | Domain name |
+| --- | --- | --- | --- | --- |
+| Munich | *BR2* | POOL_STAFF, POOL_ACCOUNTING, POOL_HR, POOL_IOT | 192.168.203.1 | munich.recomp2627m1b03.recomp.com |
+| Munich | *Campus1* | POOL_USERS | 192.168.203.1 | munich.recomp2627m1b03.recomp.com |
+| Warsaw | *MLS4* and *MLS5* | STAFF, ACCOUNTING, HR, USERS, IOT | 192.168.103.1 | warsaw.recomp2627m1b03.recomp.com |
+
+The Warsaw pools are duplicated on *MLS4* and *MLS5* since Sprint 1, so the same change was made on both switches.
+
+- BR2 (the same two lines were added to POOL_STAFF, POOL_ACCOUNTING and POOL_HR, and to POOL_USERS on *Campus1*)
+
+```
+ip dhcp pool POOL_STAFF
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+!
+```
+
+- MLS4 and MLS5 (the same two lines were added to ACCOUNTING, HR and USERS)
+
+```
+ip dhcp pool STAFF
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+!
+```
+
+To verify the configuration, the DHCP lease was renewed on one PC of each site and *ipconfig /all* was run:
+
+- Munich PC, with DNS server *192.168.203.1* and the Munich domain:
+
+![](prints/sprint3_joao/10-Munich-ipconfig.png)
+
+- *Warsaw-STAFF*, with DNS server *192.168.103.1*, DNS suffix *warsaw.recomp2627m1b03.recomp.com* and the HSRP gateway *172.23.69.1*:
+
+![](prints/sprint3_joao/W10-Warsaw-ipconfig.png)
+
+#### 2.7 IoT
+
+##### 2.7.1 Munich: VLAN 101, access point and gateway
+
+To connect the IoT devices in Munich, we did the following:
+- On *SW7*:
+  - Created *VLAN 101 (IOT)* and added it to the trunk towards *BR2* (*GigabitEthernet0/1*).
+  - Moved *FastEthernet0/16*, which was a blackhole port, to *VLAN 101*, enabled it with *portfast*, and connected the access point to it.
+- On *BR2*:
+  - Created the subinterface *GigabitEthernet0/1.101* (802.1Q, VLAN 101) with the gateway address *192.168.203.62/27*. It is marked as *ip nat inside* and has the ACL *IOT-IN* applied inbound (see 2.8).
+  - Created the DHCP pool *POOL_IOT*, excluding the gateway address.
+- On the access point, configured the SSID *MUNICH_IOT* with *WPA2-PSK* authentication, *AES* encryption and a passphrase.
+
+- SW7
+
+```
+vlan 101
+ name IOT
+!
+interface GigabitEthernet0/1
+ switchport trunk allowed vlan add 101
+!
+interface FastEthernet0/16
+ description AP - IOT
+ switchport mode access
+ switchport access vlan 101
+ spanning-tree portfast
+ no shutdown
+!
+```
+
+- BR2
+
+```
+interface GigabitEthernet0/1.101
+ description Gateway IOT (VLAN 101)
+ encapsulation dot1Q 101
+ ip address 192.168.203.62 255.255.255.224
+ ip nat inside
+ ip access-group IOT-IN in
+!
+ip dhcp excluded-address 192.168.203.62
+!
+ip dhcp pool POOL_IOT
+ network 192.168.203.32 255.255.255.224
+ default-router 192.168.203.62
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+!
+```
+
+##### 2.7.2 Warsaw: VLAN 101, access point and gateway
+
+In Warsaw, *VLAN 101* was already in use since Sprint 1, as the transit VLAN between *MLS3* and *MLS5* (*TRANSIT-MLS3-MLS5*). Since the statement requires *VLAN 101* for IoT, we first moved the transit link to a new *VLAN 102*:
+- Created *VLAN 102 (TRANSIT-MLS3-MLS5)* on *MLS4*. It is propagated to the other switches by VTP.
+- On *MLS3* and *MLS5*, created the SVI *Vlan102* with the same /30 addresses (*172.23.69.89* and *172.23.69.90*), made it non-passive in OSPF, and removed the old *Vlan101* SVI. *MLS5* is the STP root for *VLAN 102*, as it was for *VLAN 101*.
+- Renamed *VLAN 101* to *IOT*.
+
+The trunks between the MLSs already allowed VLANs 1–98 and 100–1005, so nothing had to change on them.
+
+- MLS3 (MLS5 is the same, with *172.23.69.90* and the description *Transito para MLS3*)
+
+```
+interface Vlan102
+ description Transito para MLS5
+ ip address 172.23.69.89 255.255.255.252
+ ip ospf authentication-key REC0MP20
+ no shutdown
+!
+router ospf 1
+ no passive-interface Vlan102
+!
+no interface Vlan101
+!
+```
+
+Then, to connect the IoT devices, we did the following:
+- On *SW6*:
+  - Added *VLAN 101* to the trunks towards *MLS4* and *MLS5* (*FastEthernet0/1–2*).
+  - Moved *FastEthernet0/21*, which was a blackhole port, to *VLAN 101*, enabled it with *portfast*, and connected the access point to it.
+- On *MLS4* and *MLS5*:
+  - Created the SVI *Vlan101* (*.34* and *.35*) with *HSRP group 101* and the virtual IP *192.168.103.33*. *MLS5* is the active router (priority 110), because it is also the STP root of *VLAN 101*, so the active gateway sits on the root bridge. *MLS4* is active for VLANs 10 and 20 and *MLS5* for VLANs 30, 40 and 101, which spreads the load between the two switches.
+  - Added the IoT network to *OSPF area 2*, the same area as the other Warsaw LANs. *BR1* learns it as an inter-area route (*O IA*).
+  - Created the DHCP pool *IOT*, excluding *.33–.35*. As with the other Warsaw pools, the pool exists on both switches.
+- On the access point, configured the SSID *WARSAW_IOT* with *WPA2-PSK* authentication, *AES* encryption and a passphrase.
+
+- SW6
+
+```
+interface range FastEthernet0/1 - 2
+ switchport trunk allowed vlan add 101
+!
+interface FastEthernet0/21
+ description AP - IOT
+ switchport mode access
+ switchport access vlan 101
+ spanning-tree portfast
+ no shutdown
+!
+```
+
+- MLS5 (on *MLS4*, the address is *192.168.103.34* and there is no *priority* line)
+
+```
+interface Vlan101
+ description Gateway IOT
+ ip address 192.168.103.35 255.255.255.224
+ standby 101 ip 192.168.103.33
+ standby 101 priority 110
+ standby 101 preempt
+!
+router ospf 1
+ network 192.168.103.32 0.0.0.31 area 2
+!
+ip dhcp excluded-address 192.168.103.33 192.168.103.35
+!
+ip dhcp pool IOT
+ network 192.168.103.32 255.255.255.224
+ default-router 192.168.103.33
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+!
+```
+
+##### 2.7.3 IoT server
+
+The statement only defines one IoT server: the one in the Oporto DMZ (*192.168.3.6*). The IoT devices of Warsaw and Munich are registered on that server (*Remote Server* option, address *192.168.3.6*). Each site has its own account (*warsaw* and *munich*), so each site only sees its own devices and conditions. No router or switch configuration in Oporto had to be changed.
+
+At first, we turned on the IoT service on the Warsaw and Munich servers. However, in Packet Tracer, when the IoT service is turned on in a *Server-PT*, every HTTP request to that server returns the IoT login page, including requests for *index.html* or for any other file. The site's web page stopped working, so the IoT service was turned off on the site servers and the devices were moved to the Oporto IoT server.
+
+No ACL changes were needed for this:
+- In Munich, *IOT-IN* permits the IoT network as the source towards any destination that is not a router.
+- In Warsaw, line 185 of *MLS3-IN* permits the IoT network (see 2.8).
+- In Oporto, the *DMZ-IN* ACL permits the replies from the DMZ servers (*tcp established*).
+
+##### 2.7.4 Munich: temperature kept at 25 ºC
+
+Munich requested environment equipment that keeps the branch at *25 ºC*. The following devices were connected to *MUNICH_IOT*, all with addresses from *192.168.203.32/27* given by DHCP:
+
+| Device (Packet Tracer) | Name | Role |
+| --- | --- | --- |
+| Temperature Monitor | TempMonitor | Sensor, measures the temperature |
+| Air Conditioner | AC | Cools the room |
+| Furnace | Heater | Heats the room |
+| Thermostat | IoT_Munich | Connected to the network; not used in the conditions |
+
+Three conditions were created on the IoT server, with the *munich* account:
+
+| Name | Condition | Actions |
+| --- | --- | --- |
+| Too_Hot | TempMonitor Temperature > 25.0 ºC | AC On = true, Heater On = false |
+| Too_Cold | TempMonitor Temperature < 25.0 ºC | Heater On = true, AC On = false |
+| Target | TempMonitor Temperature = 25.0 ºC | AC On = false, Heater On = false |
+
+To verify the configuration, the following tests were carried out:
+
+- On *SW7*, *show vlan brief* shows *FastEthernet0/16* in *VLAN 101 (IOT)*:
+
+![](prints/sprint3_joao/11-SW7-vlan.png)
+
+- Access point with the SSID *MUNICH_IOT*, *WPA2-PSK* and *AES*:
+
+![](prints/sprint3_joao/12-AP-WPA2.png)
+
+- IoT device connected to *MUNICH_IOT* with *WPA2-PSK*, with the address *192.168.203.33/27* received by DHCP:
+
+![](prints/sprint3_joao/13-IoT-Thermostat.png)
+
+- The three conditions, with *Enabled: Yes*:
+
+![](prints/sprint3_joao/14-IoT-conditions.png)
+
+- With the temperature at *1.5 ºC*, the *Too_Cold* condition turned the *Heater* on and kept the *AC* off:
+
+![](prints/sprint3_joao/15-IoT-devices.png)
+
+The last two screenshots were taken while the IoT service was still running on the Munich server (*192.168.203.1*, visible in the URL). After the move described in 2.7.3, the same three conditions were created on the Oporto IoT server with the *munich* account.
+
+##### 2.7.5 Warsaw: alarm with two conditions
+
+Warsaw requested surveillance or alarm equipment with at least two conditions. The following devices were connected to *WARSAW_IOT*, all with addresses from *192.168.103.32/27* given by DHCP:
+
+| Device (Packet Tracer) | Name | Role |
+| --- | --- | --- |
+| Motion Detector | Motion_Detector_Warsaw | Sensor, detects movement |
+| Siren | Siren_Warsaw | Alarm |
+| Webcam | WebCam_Warsaw | Surveillance, records an image when there is an intrusion |
+
+Two conditions were created on the IoT server, with the *warsaw* account:
+
+| Name | Condition | Actions |
+| --- | --- | --- |
+| Intrusion | Motion_Detector_Warsaw On is true | Siren_Warsaw On = true, WebCam_Warsaw On = true |
+| Clear | Motion_Detector_Warsaw On is false | Siren_Warsaw On = false, WebCam_Warsaw On = false |
+
+To verify the configuration, the following tests were carried out:
+
+- On *SW6*, *show vlan brief* shows *FastEthernet0/21* in *VLAN 101 (IOT)*. The other free ports are still in the blackhole VLAN, and the transit link is now *VLAN 102*:
+
+![](prints/sprint3_joao/W11-SW6-vlan.png)
+
+- Access point with the SSID *WARSAW_IOT*, *WPA2-PSK* and *AES*:
+
+![](prints/sprint3_joao/W12-AP-WPA2.png)
+
+- *Motion_Detector_Warsaw* connected to *WARSAW_IOT* with *WPA2-PSK*, with the address *192.168.103.36/27* received by DHCP:
+
+![](prints/sprint3_joao/W13-IoT-MotionDetector.png)
+
+- The two conditions on the Oporto IoT server (*192.168.3.6*), with *Enabled: Yes*:
+
+![](prints/sprint3_joao/W14-IoT-conditions.png)
+
+- When movement is detected, the *Intrusion* condition turns on the siren and the webcam, which shows the captured image:
+
+![](prints/sprint3_joao/W15-IoT-alarm.png)
+
+#### 2.8 ACL adjustments
+
+The ACLs created in Sprint 2 follow two rules:
+- Traffic from the LANs to any router address is blocked.
+- Each LAN only accepts its own addresses as the source (anti-spoofing). Each ACL ends with a *permit* for the LAN's network and a *deny ip any any*.
+
+The new interfaces and networks required the following changes.
+
+**New router addresses.** *192.168.103.30* (*BR1* Gi0/1), *192.168.203.30* (*BR2* Gi0/2) and *192.168.203.62* (*BR2* Gi0/1.101) are router addresses, so they were blocked in the inbound ACLs of all LANs:
+
+| Router | ACLs | Lines added |
+| --- | --- | --- |
+| *BR1 (Warsaw)* | MLS3-IN | deny to 192.168.103.30, 192.168.203.30 and 192.168.203.62 |
+| *BR1 (Warsaw)* | OUTSIDE-IN | deny to 192.168.103.30 |
+| *BR2 (Munich)* | STAFF-IN, ACCOUNTING-IN, HR-IN, CAMPUS1-IN | deny to 192.168.103.30, 192.168.203.30 and 192.168.203.62 |
+| *BR2 (Munich)* | SERVER-IN, IOT-IN | deny to 192.168.103.30 |
+| *BR2 (Munich)* | OUTSIDE-IN | deny to 192.168.203.30 and 192.168.203.62 |
+| *Campus1* | USERS-IN | deny to 192.168.103.30, 192.168.203.30 and 192.168.203.62 |
+| *RT Oporto* | MLS1-IN, MLS2-IN | deny to 192.168.103.30, 192.168.203.30 and 192.168.203.62 |
+
+The lines were inserted with sequence numbers *7*, *8* and *9*, so they stay above the existing line 10 without rewriting the ACLs. When the file is reopened, Packet Tracer renumbers the ACLs in steps of 10. This is why some ACLs on *BR2* show these lines as 10 and 20.
+
+- Example (*Campus1*; the same three lines were added to *MLS3-IN*, *MLS1-IN* and *MLS2-IN*)
+
+```
+ip access-list extended USERS-IN
+ 7 deny ip any host 192.168.103.30
+ 8 deny ip any host 192.168.203.30
+ 9 deny ip any host 192.168.203.62
+!
+```
+
+**Warsaw IoT network.** The Warsaw IoT traffic enters *BR1* through *MLS3*. *MLS3-IN* only permitted *172.23.68.0/23* as the source, so line *185* was added to also permit the IoT network, just before the final *deny ip any any*:
+
+- BR1 (Warsaw)
+
+```
+ip access-list extended MLS3-IN
+ 185 permit ip 192.168.103.32 0.0.0.31 any
+!
+```
+
+The Warsaw IoT devices get their addresses from *MLS4* and *MLS5*, inside the site, so no DHCP lines were needed on *BR1*.
+
+**New ACLs for the servers and the Munich IoT network.** The new interfaces received ACLs that follow the same rules: block the router addresses, then permit only the network's own addresses as the source.
+
+- BR1 (Warsaw), applied inbound on *GigabitEthernet0/1*. The *SERVER-IN* of *BR2* is the same, applied inbound on *GigabitEthernet0/2*, with *permit ip 192.168.203.0 0.0.0.31 any*:
+
+```
+ip access-list extended SERVER-IN
+ remark Block traffic addressed to any router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ remark Anti-spoofing: only server sources may enter
+ permit ip 192.168.103.0 0.0.0.31 any
+ deny ip any any
+!
+interface GigabitEthernet0/1
+ ip access-group SERVER-IN in
+!
+```
+
+- BR2 (Munich), applied inbound on *GigabitEthernet0/1.101*. The first two lines permit the DHCP requests and renewals of the IoT devices, since *BR2* is their DHCP server:
+
+```
+ip access-list extended IOT-IN
+ permit udp host 0.0.0.0 eq bootpc host 255.255.255.255 eq bootps
+ permit udp 192.168.203.32 0.0.0.31 eq bootpc host 192.168.203.62 eq bootps
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ permit ip 192.168.203.32 0.0.0.31 any
+ deny ip any any
+!
+```
+
+The ACLs were tested with *ping* from PCs in Warsaw, Munich and Oporto:
+- the new router addresses (*192.168.103.30*, *192.168.203.30*) answer *Destination host unreachable*;
+- the servers (*192.168.103.1* and *192.168.203.1*) answer the *ping*;
+- *show access-lists* shows matches on the new *deny* lines.
+
+These tests are not shown as screenshots, because the ACL changes are an adjustment of the Sprint 2 work.
+
+#### 2.9 Design decisions and known limitations
+
+- **VLAN 101 in Warsaw.** The transit VLAN between *MLS3* and *MLS5* used *VLAN 101* since Sprint 1. It was moved to *VLAN 102* so *VLAN 101* could be used for IoT, as the statement requires (2.7.2).
+- **DHCP domain name.** The statement does not define the domain the DHCP should give. We used the site subdomain (*warsaw.* and *munich.recomp2627m1b03.recomp.com*), the same approach used for the Vault (2.6).
+- **IoT server.** In Packet Tracer, the IoT service of a *Server-PT* takes over its whole web service. For this reason, the Warsaw and Munich devices are registered on the Oporto IoT server, and the site servers only run DNS, Email and Web (2.7.3).
+- **DNS forwarding.** The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no forwarder option, so the forward to *8.8.8.8* is not configured. Names that the site server does not know (for example, Internet names) are not resolved by the hosts that use it as their DNS server.
+
