@@ -1,0 +1,337 @@
+!
+version 12.2(37)SE1
+service timestamps log datetime msec
+no service timestamps debug datetime msec
+service password-encryption
+!
+hostname MLS4
+!
+!
+no profinet
+enable secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+ip dhcp excluded-address 172.23.69.1 172.23.69.3
+ip dhcp excluded-address 172.23.69.33 172.23.69.35
+ip dhcp excluded-address 172.23.69.65 172.23.69.67
+ip dhcp excluded-address 172.23.68.1 172.23.68.3
+ip dhcp excluded-address 192.168.103.33 192.168.103.35
+!
+ip dhcp pool STAFF
+ network 172.23.69.0 255.255.255.224
+ default-router 172.23.69.1
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+ip dhcp pool ACCOUNTING
+ network 172.23.69.32 255.255.255.224
+ default-router 172.23.69.33
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+ip dhcp pool HR
+ network 172.23.69.64 255.255.255.240
+ default-router 172.23.69.65
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+ip dhcp pool USERS
+ network 172.23.68.0 255.255.255.0
+ default-router 172.23.68.1
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+ip dhcp pool IOT
+ network 192.168.103.32 255.255.255.224
+ default-router 192.168.103.33
+ dns-server 192.168.103.1
+ domain-name warsaw.recomp2627m1b03.recomp.com
+!
+!
+ip routing
+!
+!
+!
+!
+username admin secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+!
+!
+!
+!
+!
+!
+!
+!
+ip ssh version 2
+no ip domain-lookup
+ip domain-name recomp.com
+!
+!
+spanning-tree mode rapid-pvst
+spanning-tree vlan 10,20,100 priority 24576
+spanning-tree vlan 30,40 priority 28672
+!
+!
+!
+!
+!
+!
+interface Port-channel1
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface Port-channel3
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface FastEthernet0/1
+ description Po1 para MLS3
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface FastEthernet0/2
+ description Po1 para MLS3
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface FastEthernet0/3
+ description Po3 para MLS5
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 3 mode active
+!
+interface FastEthernet0/4
+ description Po3 para MLS5
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 3 mode active
+!
+interface FastEthernet0/5
+ description Trunks para SW3 a SW6
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface FastEthernet0/6
+ description Trunks para SW3 a SW6
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface FastEthernet0/7
+ description Trunks para SW3 a SW6
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface FastEthernet0/8
+ description Trunks para SW3 a SW6
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface FastEthernet0/9
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/10
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/11
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/12
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/13
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/14
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/15
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/16
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/17
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/18
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/19
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/20
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/21
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/22
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/23
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/24
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet0/1
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet0/2
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan10
+ description Gateway STAFF
+ mac-address 00d0.5876.ad01
+ ip address 172.23.69.2 255.255.255.224
+ ip ospf authentication-key REC0MP20
+ standby 10 ip 172.23.69.1
+ standby 10 priority 110
+ standby 10 preempt
+!
+interface Vlan20
+ description Gateway ACCOUNTING
+ mac-address 00d0.5876.ad02
+ ip address 172.23.69.34 255.255.255.224
+ ip ospf authentication-key REC0MP20
+ standby 20 ip 172.23.69.33
+ standby 20 priority 110
+ standby 20 preempt
+!
+interface Vlan30
+ description Gateway HR
+ mac-address 00d0.5876.ad03
+ ip address 172.23.69.66 255.255.255.240
+ ip ospf authentication-key REC0MP20
+ standby 30 ip 172.23.69.65
+ standby 30 preempt
+!
+interface Vlan40
+ description Gateway USERS
+ mac-address 00d0.5876.ad04
+ ip address 172.23.68.2 255.255.255.0
+ ip ospf authentication-key REC0MP20
+ standby 40 ip 172.23.68.1
+ standby 40 preempt
+!
+interface Vlan100
+ description Transito para MLS3
+ mac-address 00d0.5876.ad05
+ ip address 172.23.69.86 255.255.255.252
+ ip ospf authentication-key REC0MP20
+!
+interface Vlan101
+ description Gateway IOT
+ mac-address 00d0.5876.ad06
+ ip address 192.168.103.34 255.255.255.224
+ standby 101 ip 192.168.103.33
+ standby 101 preempt
+!
+router ospf 1
+ router-id 2.2.2.3
+ log-adjacency-changes
+ passive-interface default
+ no passive-interface Vlan10
+ no passive-interface Vlan20
+ no passive-interface Vlan30
+ no passive-interface Vlan40
+ no passive-interface Vlan100
+ no passive-interface Vlan101
+ network 172.23.69.84 0.0.0.3 area 0
+ network 172.23.69.0 0.0.0.31 area 2
+ network 172.23.69.32 0.0.0.31 area 2
+ network 172.23.69.64 0.0.0.15 area 2
+ network 172.23.68.0 0.0.0.255 area 2
+ network 192.168.103.32 0.0.0.31 area 2
+!
+ip classless
+ip route 0.0.0.0 0.0.0.0 172.23.69.85 
+!
+ip flow-export version 9
+!
+!
+!
+banner motd #Authorised access only - RECOMP M1B03#
+!
+!
+!
+!
+!
+logging 10.42.59.211
+line con 0
+ login local
+!
+line aux 0
+!
+line vty 0 4
+ login local
+ transport input ssh
+line vty 5 15
+ login local
+ transport input ssh
+!
+!
+!
+!
+end
+

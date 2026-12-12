@@ -1,0 +1,260 @@
+!
+version 12.2(37)SE1
+service timestamps log datetime msec
+no service timestamps debug datetime msec
+service password-encryption
+!
+hostname MLS3
+!
+!
+no profinet
+enable secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+!
+!
+!
+ip routing
+!
+!
+!
+!
+username admin secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+!
+!
+!
+!
+!
+!
+!
+!
+ip ssh version 2
+no ip domain-lookup
+ip domain-name recomp.com
+!
+!
+spanning-tree mode rapid-pvst
+!
+!
+!
+!
+!
+!
+interface Port-channel1
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface Port-channel2
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+interface FastEthernet0/1
+ description Po1 para MLS4
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface FastEthernet0/2
+ description Po1 para MLS4
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface FastEthernet0/3
+ description Po2 para MLS5
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 2 mode active
+!
+interface FastEthernet0/4
+ description Po2 para MLS5
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 1-98,100-1005
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 2 mode active
+!
+interface FastEthernet0/5
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/6
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/7
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/8
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/9
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/10
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/11
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/12
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/13
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/14
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/15
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/16
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/17
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/18
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/19
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/20
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/21
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/22
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/23
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface FastEthernet0/24
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet0/1
+ no switchport
+ ip address 172.23.69.81 255.255.255.252
+ ip ospf authentication-key 7 0813696D5934354542
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/2
+ switchport access vlan 99
+ switchport mode access
+ shutdown
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan100
+ description Transito para MLS4
+ mac-address 0001.96d0.6b01
+ ip address 172.23.69.85 255.255.255.252
+ ip ospf authentication-key REC0MP20
+!
+interface Vlan102
+ description Transito para MLS5
+ mac-address 0001.96d0.6b02
+ ip address 172.23.69.89 255.255.255.252
+ ip ospf authentication-key REC0MP20
+!
+router ospf 1
+ router-id 2.2.2.2
+ log-adjacency-changes
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ no passive-interface Vlan100
+ no passive-interface Vlan102
+ network 172.23.69.80 0.0.0.3 area 0
+ network 172.23.69.84 0.0.0.3 area 0
+ network 172.23.69.88 0.0.0.3 area 0
+!
+ip classless
+ip route 172.23.68.0 255.255.254.0 172.23.69.86 
+ip route 172.23.68.0 255.255.254.0 172.23.69.90 
+ip route 0.0.0.0 0.0.0.0 172.23.69.82 
+!
+ip flow-export version 9
+!
+!
+!
+banner motd #Authorised access only - RECOMP M1B03#
+!
+!
+!
+!
+!
+logging 10.42.59.211
+line con 0
+ login local
+!
+line aux 0
+!
+line vty 0 4
+ login local
+ transport input ssh
+line vty 5 15
+ login local
+ transport input ssh
+!
+!
+!
+!
+end
+

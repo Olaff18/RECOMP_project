@@ -1,0 +1,446 @@
+!
+version 15.1
+service timestamps log datetime msec
+no service timestamps debug datetime msec
+service password-encryption
+!
+hostname BR2
+!
+!
+!
+enable secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+ip dhcp excluded-address 192.186.167.46
+ip dhcp excluded-address 192.186.167.30
+ip dhcp excluded-address 192.186.167.62
+ip dhcp excluded-address 192.168.203.62
+!
+ip dhcp pool POOL_STAFF
+ network 192.186.167.32 255.255.255.240
+ default-router 192.186.167.46
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+ip dhcp pool POOL_ACCOUNTING
+ network 192.186.167.0 255.255.255.224
+ default-router 192.186.167.30
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+ip dhcp pool POOL_HR
+ network 192.186.167.48 255.255.255.240
+ default-router 192.186.167.62
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+ip dhcp pool POOL_IOT
+ network 192.168.203.32 255.255.255.224
+ default-router 192.168.203.62
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+!
+!
+!
+no ip cef
+no ipv6 cef
+!
+!
+!
+username admin secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+license udi pid CISCO2911/K9 sn FTX1524C92S-
+!
+!
+!
+!
+!
+!
+!
+!
+!
+!
+!
+ip ssh version 2
+ip domain-name recomp.com
+ip name-server 8.8.8.8
+!
+!
+spanning-tree mode pvst
+!
+class-map match-any CM-BUSINESS
+ match access-group name QOS-BUSINESS
+class-map match-any CM-MGMT
+ match access-group name QOS-MGMT
+class-map match-any CM-BULK
+ match access-group name QOS-BULK
+class-map match-any EG-CONTROL
+ match ip dscp cs6
+class-map match-any EG-BUSINESS
+ match ip dscp af21
+class-map match-any EG-MGMT
+ match ip dscp cs2
+class-map match-any EG-BULK
+ match ip dscp af11
+class-map match-any CM-IOT
+ match access-group name QOS-IOT
+class-map match-any EG-IOT
+ match ip dscp af41
+!
+policy-map MARK-IN
+ class CM-IOT
+  set ip dscp af41
+ class CM-BUSINESS
+  set ip dscp af21
+ class CM-MGMT
+  set ip dscp cs2
+ class CM-BULK
+  set ip dscp af11
+!
+policy-map WAN-OUT
+ class EG-IOT
+  bandwidth percent 15
+ class EG-BUSINESS
+  bandwidth percent 30
+ class EG-MGMT
+  bandwidth percent 5
+ class EG-BULK
+  bandwidth percent 10
+ class EG-CONTROL
+  bandwidth percent 10
+ class class-default
+  fair-queue
+!
+!
+!
+!
+key chain EIGRP
+ key 1
+  key-string 0813696D5934354542595A47
+!
+interface Tunnel0
+ ip address 10.0.0.6 255.255.255.252
+ mtu 1476
+ tunnel source GigabitEthernet0/0/0
+ tunnel destination 209.165.200.129
+!
+!
+interface GigabitEthernet0/0
+ description Link to Campus1 Router
+ ip address 192.186.167.65 255.255.255.252
+ ip authentication mode eigrp 1 md5
+ ip authentication key-chain eigrp 1 EIGRP
+ ip nat inside
+ service-policy input MARK-IN
+ ip access-group CAMPUS1-IN in
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/1
+ description Physical Trunk Link to SW7
+ no ip address
+ service-policy input MARK-IN
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/1.10
+ description Gateway STAFF (VLAN 10)
+ encapsulation dot1Q 10
+ ip address 192.186.167.46 255.255.255.240
+ ip nat inside
+ ip access-group STAFF-IN in
+!
+interface GigabitEthernet0/1.20
+ description Gateway ACCOUNTING (VLAN 20)
+ encapsulation dot1Q 20
+ ip address 192.186.167.30 255.255.255.224
+ ip nat inside
+ ip access-group ACCOUNTING-IN in
+!
+interface GigabitEthernet0/1.30
+ description Gateway HR (VLAN 30)
+ encapsulation dot1Q 30
+ ip address 192.186.167.62 255.255.255.240
+ ip nat inside
+ ip access-group HR-IN in
+!
+interface GigabitEthernet0/1.101
+ description Gateway IOT (VLAN 101)
+ encapsulation dot1Q 101
+ ip address 192.168.203.62 255.255.255.224
+ ip nat inside
+ ip access-group IOT-IN in
+!
+interface GigabitEthernet0/2
+ description Munich server (DNS, Email, Web)
+ ip address 192.168.203.30 255.255.255.224
+ ip nat inside
+ ip access-group SERVER-IN in
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/0/0
+ description WAN Link to Service Provider
+ bandwidth 2000
+ ip address 193.136.60.147 255.255.255.248
+ ip nat outside
+ ip access-group OUTSIDE-IN in
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+router eigrp 1
+ passive-interface GigabitEthernet0/2
+ passive-interface GigabitEthernet0/0/0
+ passive-interface GigabitEthernet0/1.101
+ network 10.0.0.4 0.0.0.3
+ network 192.186.167.32 0.0.0.15
+ network 192.186.167.0 0.0.0.31
+ network 192.186.167.48 0.0.0.15
+ network 192.186.167.64 0.0.0.3
+ network 192.168.203.0 0.0.0.31
+ network 192.168.203.32 0.0.0.31
+!
+ip nat inside source list 10 interface GigabitEthernet0/0/0 overload
+ip classless
+ip route 0.0.0.0 0.0.0.0 193.136.60.150 
+ip route 192.186.166.0 255.255.255.0 192.186.167.66 
+!
+ip flow-export version 9
+!
+!
+access-list 10 permit 192.186.0.0 0.0.255.255
+access-list 10 permit 192.168.203.0 0.0.0.63
+ip access-list extended STAFF-IN
+ remark DHCP requests from clients without an address
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ permit udp host 0.0.0.0 eq bootpc host 255.255.255.255 eq bootps
+ remark DHCP renewals sent to the gateway
+ permit udp 192.186.167.32 0.0.0.15 eq bootpc host 192.186.167.46 eq bootps
+ remark Block traffic addressed to any Oporto, Warsaw or Munich router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ remark Internal anti-spoofing: only STAFF sources may enter
+ permit ip 192.186.167.32 0.0.0.15 any
+ deny ip any any
+ip access-list extended ACCOUNTING-IN
+ remark DHCP requests from clients without an address
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ permit udp host 0.0.0.0 eq bootpc host 255.255.255.255 eq bootps
+ remark DHCP renewals sent to the gateway
+ permit udp 192.186.167.0 0.0.0.31 eq bootpc host 192.186.167.30 eq bootps
+ remark Block traffic addressed to any Oporto, Warsaw or Munich router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ remark Internal anti-spoofing: only ACCOUNTING sources may enter
+ permit ip 192.186.167.0 0.0.0.31 any
+ deny ip any any
+ip access-list extended HR-IN
+ remark DHCP requests from clients without an address
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ permit udp host 0.0.0.0 eq bootpc host 255.255.255.255 eq bootps
+ remark DHCP renewals sent to the gateway
+ permit udp 192.186.167.48 0.0.0.15 eq bootpc host 192.186.167.62 eq bootps
+ remark Block traffic addressed to any Oporto, Warsaw or Munich router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ remark Internal anti-spoofing: only HR sources may enter
+ permit ip 192.186.167.48 0.0.0.15 any
+ deny ip any any
+ip access-list extended CAMPUS1-IN
+ remark EIGRP from Campus1
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ permit eigrp host 192.186.167.66 any
+ remark Block traffic addressed to any Oporto, Warsaw or Munich router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ remark Internal anti-spoofing: only USERS and Campus1 sources may enter
+ permit ip 192.186.166.0 0.0.0.255 any
+ permit ip host 192.186.167.66 any
+ deny ip any any
+ip access-list extended OUTSIDE-IN
+ remark External anti-spoofing: private, reserved and internal sources
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ deny ip 0.0.0.0 0.255.255.255 any
+ deny ip 10.0.0.0 0.255.255.255 any
+ deny ip 127.0.0.0 0.255.255.255 any
+ deny ip 169.254.0.0 0.0.255.255 any
+ deny ip 172.16.0.0 0.15.255.255 any
+ deny ip 192.168.0.0 0.0.255.255 any
+ deny ip 192.186.166.0 0.0.1.255 any
+ deny ip 224.0.0.0 15.255.255.255 any
+ deny ip 240.0.0.0 15.255.255.255 any
+ deny ip host 193.136.60.147 any
+ remark GRE from the HQ tunnel peer
+ permit gre host 209.165.200.129 host 193.136.60.147
+ remark Return traffic for PAT and for the router itself
+ permit icmp any host 193.136.60.147 echo-reply
+ permit icmp any host 193.136.60.147 ttl-exceeded
+ permit icmp any host 193.136.60.147 unreachable
+ permit tcp any host 193.136.60.147 established
+ permit udp host 8.8.8.8 eq domain host 193.136.60.147
+ remark Block everything else addressed to this router
+ deny ip any host 193.136.60.147
+ deny ip any host 10.0.0.6
+ deny ip any host 192.186.167.65
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ remark Allow all remaining transit traffic
+ permit ip any any
+ip access-list extended QOS-BUSINESS
+ permit udp any any eq domain
+ permit udp any eq domain any
+ permit tcp any any eq www
+ permit tcp any eq www any
+ permit tcp any any eq 443
+ permit tcp any eq 443 any
+ permit tcp any any eq smtp
+ permit tcp any any eq pop3
+ip access-list extended QOS-MGMT
+ permit udp any any eq 514
+ permit icmp any any
+ip access-list extended QOS-BULK
+ permit tcp any any eq 20
+ permit tcp any any eq ftp
+ permit tcp any eq 20 any
+ permit tcp any eq ftp any
+ip access-list extended QOS-IOT
+ permit ip 192.168.203.32 0.0.0.31 any
+ permit ip any 192.168.203.32 0.0.0.31
+ip access-list extended SERVER-IN
+ remark Block traffic addressed to any router
+ deny ip any host 192.168.103.30
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ remark Anti-spoofing: only server sources may enter
+ permit ip 192.168.203.0 0.0.0.31 any
+ deny ip any any
+ip access-list extended IOT-IN
+ remark DHCP requests from clients without an address
+ deny ip any host 192.168.103.30
+ permit udp host 0.0.0.0 eq bootpc host 255.255.255.255 eq bootps
+ remark DHCP renewals sent to the gateway
+ permit udp 192.168.203.32 0.0.0.31 eq bootpc host 192.168.203.62 eq bootps
+ remark Block traffic addressed to any router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ remark Anti-spoofing: only IoT sources may enter
+ permit ip 192.168.203.32 0.0.0.31 any
+ deny ip any any
+!
+banner motd #Authorised access only - RECOMP M1B03#
+!
+!
+!
+!
+logging 10.42.59.211
+line con 0
+ login local
+!
+line aux 0
+!
+line vty 0 4
+ login local
+ transport input ssh
+!
+!
+!
+end
+

@@ -1,0 +1,156 @@
+!
+version 15.1
+service timestamps log datetime msec
+no service timestamps debug datetime msec
+service password-encryption
+!
+hostname Campus1
+!
+!
+!
+enable secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+ip dhcp excluded-address 192.186.166.254
+!
+ip dhcp pool POOL_USERS
+ network 192.186.166.0 255.255.255.0
+ default-router 192.186.166.254
+ dns-server 192.168.203.1
+ domain-name munich.recomp2627m1b03.recomp.com
+!
+!
+!
+ip cef
+no ipv6 cef
+!
+!
+!
+username admin secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+!
+license udi pid CISCO2911/K9 sn FTX1524U093-
+!
+!
+!
+!
+!
+!
+!
+!
+!
+!
+!
+ip ssh version 2
+ip domain-name recomp.com
+ip name-server 8.8.8.8
+!
+!
+spanning-tree mode pvst
+!
+!
+!
+!
+!
+key chain EIGRP
+ key 1
+  key-string 0813696D5934354542595A47
+!
+interface GigabitEthernet0/0
+ description Link to BR2 Router
+ ip address 192.186.167.66 255.255.255.252
+ ip authentication mode eigrp 1 md5
+ ip authentication key-chain eigrp 1 EIGRP
+ ip access-group BR2-IN in
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/1
+ description Gateway USERS (VLAN 40)
+ ip address 192.186.166.254 255.255.255.0
+ ip access-group USERS-IN in
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/2
+ no ip address
+ duplex auto
+ speed auto
+ shutdown
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+router eigrp 1
+ passive-interface GigabitEthernet0/2
+ network 192.186.167.64 0.0.0.3
+ network 192.186.166.0
+!
+ip classless
+ip route 0.0.0.0 0.0.0.0 192.186.167.65 
+!
+ip flow-export version 9
+!
+!
+ip access-list extended USERS-IN
+ remark DHCP requests from clients without an address
+ deny ip any host 192.168.103.30
+ deny ip any host 192.168.203.30
+ deny ip any host 192.168.203.62
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ permit udp host 0.0.0.0 eq bootpc host 255.255.255.255 eq bootps
+ remark DHCP renewals sent to the gateway
+ permit udp 192.186.166.0 0.0.0.255 eq bootpc host 192.186.166.254 eq bootps
+ remark Block traffic addressed to any Oporto, Warsaw or Munich router
+ deny ip any 10.0.0.0 0.0.0.7
+ deny ip any host 10.0.0.9
+ deny ip any host 209.165.200.129
+ deny ip any host 10.42.59.193
+ deny ip any host 10.42.59.197
+ deny ip any host 192.0.2.97
+ deny ip any host 172.23.69.82
+ deny ip any host 193.136.60.147
+ deny ip any 192.186.167.64 0.0.0.3
+ deny ip any host 192.186.167.30
+ deny ip any host 192.186.167.46
+ deny ip any host 192.186.167.62
+ deny ip any host 192.186.166.254
+ remark Internal anti-spoofing: only USERS sources may enter
+ permit ip 192.186.166.0 0.0.0.255 any
+ deny ip any any
+ip access-list extended BR2-IN
+ remark EIGRP from BR2
+ deny ip any host 192.168.3.1
+ deny ip any host 10.31.111.1
+ deny ip any host 10.31.111.6
+ permit eigrp host 192.186.167.65 any
+ remark Anti-spoofing: the USERS network never arrives from the BR2 side
+ deny ip 192.186.166.0 0.0.0.255 any
+ remark Block everything else addressed to this router
+ deny ip any host 192.186.167.66
+ deny ip any host 192.186.166.254
+ remark Allow all remaining transit traffic
+ permit ip any any
+!
+banner motd #Authorised access only - RECOMP M1B03#
+!
+!
+!
+!
+logging 10.42.59.211
+line con 0
+ login local
+!
+line aux 0
+!
+line vty 0 4
+ login local
+ transport input ssh
+!
+!
+!
+end
+

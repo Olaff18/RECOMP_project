@@ -549,23 +549,34 @@ To verify the configuration, the following tests were carried out:
 
 The statement uses *recomp2627m1a01.recomp.com* as an example. For our class and group (*m1b*, group 3), the domain is *recomp2627m1b03.recomp.com*.
 
-Each server's DNS service was turned on with the following records:
+The DNS hierarchy of the group follows the model of the *DNS glue records* lab. The Oporto DNS server (*dns.oporto*, *192.168.3.2*) is the root (*.*) and the top-level server for *recomp2627m1b03.recomp.com*. It delegates each site subdomain to that site's DNS server:
+- *warsaw.recomp2627m1b03.recomp.com* to *dns.warsaw* (*192.168.103.1*);
+- *munich.recomp2627m1b03.recomp.com* to *dns.munich* (*192.168.203.1*).
+
+Each site server's DNS service was turned on with the following records (*&lt;city&gt;* is *warsaw* or *munich*):
 
 | Name | Type | Value (Munich) | Value (Warsaw) |
 | --- | --- | --- | --- |
+| . | NS | dns.oporto.recomp2627m1b03.recomp.com | dns.oporto.recomp2627m1b03.recomp.com |
+| dns.oporto.recomp2627m1b03.recomp.com | A | 192.168.3.2 | 192.168.3.2 |
+| recomp2627m1b03.recomp.com | NS | dns.oporto.recomp2627m1b03.recomp.com | dns.oporto.recomp2627m1b03.recomp.com |
+| *&lt;city&gt;*.recomp2627m1b03.recomp.com | NS | dns.munich.recomp2627m1b03.recomp.com | dns.warsaw.recomp2627m1b03.recomp.com |
+| dns.*&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
 | *&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
 | www.*&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
 | mail.*&lt;city&gt;*.recomp2627m1b03.recomp.com | A | 192.168.203.1 | 192.168.103.1 |
-| recomp2627m1b03.recomp.com | NS | dns.oporto.recomp2627m1b03.recomp.com | dns.oporto.recomp2627m1b03.recomp.com |
-| dns.oporto.recomp2627m1b03.recomp.com | A | 192.168.3.2 | 192.168.3.2 |
 
-The three *A* records make the site's own names point to the site server, which hosts the Web and Email services.
+The records have the following roles:
+- **Root and Oporto (first three lines).** This is how the server "knows the Oporto DNS Server", as the statement asks.
+  - The *NS* record for *.* tells the server that the root is *dns.oporto*.
+  - The *A* record is the glue record with its address.
+  - The *NS* record for the group domain points to the same server, since Oporto is also the top-level server for *recomp2627m1b03.recomp.com*.
 
-The statement also says that each server "knows the Oporto DNS Server". The Oporto DNS server is the top-level server for *recomp2627m1b03.recomp.com*, so we added:
-- an *NS* record that delegates the group domain to *dns.oporto.recomp2627m1b03.recomp.com*;
-- an *A* record (glue record) with that server's address (*192.168.3.2*).
+  When a host asks for a name that the site server does not know, the server sends the query to the root in Oporto. Oporto either answers it (for example *www.porto*) or refers the server to the DNS server of the site that owns the name (for example *dns.munich* for *www.munich*).
+- **Own subdomain (next two lines).** The *NS* record and the *A* record of *dns.&lt;city&gt;* declare the site server as the name server of its own subdomain. This matches the delegation configured in Oporto.
+- **Site names (last three lines).** These *A* records point the site's own names to the site server, which hosts the Web and Email services.
 
-The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no option to configure a forwarder, so the *DNS Forward to 8.8.8.8* could not be configured. This is documented in 2.9.
+The statement also asks for a *DNS Forward to 8.8.8.8*. The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no option to configure a forwarder. Following the professor's indication, unknown names are instead sent to the root in Oporto through the *NS* record for *.* (see 2.9).
 
 To verify the configuration, the following tests were carried out:
 
@@ -584,6 +595,12 @@ To verify the configuration, the following tests were carried out:
 - On *Warsaw-STAFF*, *nslookup www.warsaw.recomp2627m1b03.recomp.com* is answered by *192.168.103.1*:
 
 ![](prints/sprint3_joao/W09-Warsaw-nslookup.png)
+
+- Resolution between sites, using the root in Oporto:
+  - On a Munich PC, *nslookup* resolved *www.munich* to *192.168.203.1*, *www.warsaw* to *192.168.103.1* and *www.porto* to *192.168.3.4*.
+  - On *Warsaw-STAFF*, *www.porto* was resolved to *192.168.3.4*.
+
+  The first query from a PC may show *DNS request timed out* before the answer. This happens while the server follows the chain of name servers, and the next attempt answers normally.
 
 #### 2.6 DHCP: domain name and DNS server
 
@@ -967,5 +984,5 @@ These tests are not shown as screenshots, because the ACL changes are an adjustm
 - **VLAN 101 in Warsaw.** The transit VLAN between *MLS3* and *MLS5* used *VLAN 101* since Sprint 1. It was moved to *VLAN 102* so *VLAN 101* could be used for IoT, as the statement requires (2.7.2).
 - **DHCP domain name.** The statement does not define the domain the DHCP should give. We used the site subdomain (*warsaw.* and *munich.recomp2627m1b03.recomp.com*), the same approach used for the Vault (2.6).
 - **IoT server.** In Packet Tracer, the IoT service of a *Server-PT* takes over its whole web service. For this reason, the Warsaw and Munich devices are registered on the Oporto IoT server, and the site servers only run DNS, Email and Web (2.7.3).
-- **DNS forwarding.** The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no forwarder option, so the forward to *8.8.8.8* is not configured. Names that the site server does not know (for example, Internet names) are not resolved by the hosts that use it as their DNS server.
+- **DNS forwarding.** The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no forwarder option, so the forward to *8.8.8.8* is not configured. Following the professor's indication and the glue records lab (TP10), each site server has an *NS* record for the root (*.*) pointing to the Oporto DNS server, so the names of all sites can be resolved from any site (2.5). Internet names are only resolved if the Oporto DNS server can resolve them.
 
