@@ -1554,27 +1554,9 @@ Because of the new equipment, services and networks introduced in this sprint (t
 
 #### 5.2 The Vault (Nuno Cunha)
 
-*Nuno, please complete this section with the security problems you found in the Vault (what the problem is, where it is, the risk, the countermeasure you applied and its status), using the same table as in 5.5.*
-
-| # | Problem | Where | Risk | Countermeasure | Status |
-| --- | --- | --- | --- | --- | --- |
-| 1 | *(to be completed)* | | | | |
-
 #### 5.3 Warsaw and Munich (João Fernandes)
 
-*João, please complete this section with the security problems you found in Warsaw and Munich (what the problem is, where it is, the risk, the countermeasure you applied and its status), using the same table as in 5.5.*
-
-| # | Problem | Where | Risk | Countermeasure | Status |
-| --- | --- | --- | --- | --- | --- |
-| 1 | *(to be completed)* | | | | |
-
 #### 5.4 Oporto (HQ) (Francisco Magalhães)
-
-*Francisco, please complete this section with the security problems you found in Oporto (what the problem is, where it is, the risk, the countermeasure you applied and its status), using the same table as in 5.5.*
-
-| # | Problem | Where | Risk | Countermeasure | Status |
-| --- | --- | --- | --- | --- | --- |
-| 1 | *(to be completed)* | | | | |
 
 #### 5.5 Michał Binek - device hardening, DMZ and gateway protection, QoS
 
