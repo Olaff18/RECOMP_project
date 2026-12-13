@@ -1550,9 +1550,34 @@ Because of the new equipment, services and networks introduced in this sprint (t
 | Availability | Effect of the configuration (for example QoS) on the stability of the tunnels |
 | Switching | Port security, DHCP snooping and the unused ports (Sprint 2 work, reviewed again) |
 
-**Status values used in the tables:** *Solved* (countermeasure applied and verified), *Open* (problem identified, countermeasure not applied yet), *Limitation* (cannot be done in Packet Tracer, documented).
+**Status values used in the tables:** *Solved* (countermeasure applied and verified), *Open* (problem identified, countermeasure not applied), *Proposed* (configuration written in the report but not applied in the delivered project), *Limitation* (cannot be done in Packet Tracer, documented).
 
-**Where each member's findings are:** the Vault in 5.2 (Nuno Cunha), Warsaw and Munich in 5.3 (João Fernandes), Oporto in 5.4 (Francisco Magalhães), and the device hardening, DMZ and gateway protection and the QoS findings in 5.5 (Michał Binek). The Oporto DMZ ACL (*DMZ-IN*) and the *deny* lines that protect the new gateways were configured by Michał Binek and are described in 5.5.
+**Overview of all the weak spots found.** The table groups the problems of the whole network by area, whoever found them. The last column says where the explanation, the risk and the configuration are: 5.3 (Warsaw and Munich), 5.4 (Oporto), 5.5 (hardening, DMZ and gateway protection, Vault and QoS). The Vault is covered by 5.5 #7 and by the ACL section of the Vault (section 1).
+
+| Area | Weak spot | Where | Status | Details |
+| --- | --- | --- | --- | --- |
+| Device access | No passwords or plain-text passwords; Telnet as remote access; no warning banner | All routers, Campus1, R1, MLS1-5 | Solved | 5.5 #1-3 |
+| Device access | Access switches without hardening (no *enable secret*, no banner) | SW1-SW12 (detailed for SW6, SW7, SW11, SW12) | Open | 5.3 #6, 5.4 #9 |
+| Logging | No central logs | All routers and MLS | Solved | 5.5 #4 |
+| Logging | Syslog messages of the DMZ switch blocked by *DMZ-IN* | Oporto (SW11) | Solved | 5.4 #7 |
+| Segmentation | DMZ servers could start connections to the internal networks | Oporto | Solved | 5.5 #5 |
+| Segmentation | Internal LANs could reach the new gateways (DMZ and Vault) | Oporto, Warsaw, Munich | Solved | 5.5 #6 |
+| Segmentation | User VLANs could reach the Syslog and IoT networks | Oporto (MLS1, MLS2) | Solved | 5.4 #1 |
+| Segmentation | Other sites could reach the Syslog and IoT networks | Oporto router | Solved | 5.4 #2 |
+| Segmentation | The site servers can start connections to any internal network | Warsaw, Munich | Proposed | 5.3 #2 |
+| IoT | IoT devices can reach any network | Oporto | Solved | 5.4 #3 |
+| IoT | IoT devices can reach the internal networks of their site and of other sites | Warsaw, Munich | Proposed | 5.3 #1 |
+| IoT / wireless | One shared WPA2 key for all IoT devices (the statement asks for WPA2-PSK) | All access points | Limitation | 5.3 #9, 5.4 #8 |
+| WAN edge | Vault WAN ACL written but not applied | Vault | Solved | 5.5 #7 |
+| WAN edge | GRE traffic crosses the Internet without encryption | Warsaw, Munich (tunnels to Oporto) | Proposed (needs the team's agreement) | 5.3 #5 |
+| Routing | Routing messages not authenticated on the GRE tunnels (EIGRP and OSPF) | All tunnels; only the Munich-Campus1 link uses MD5 | Open | 5.5 #8, 5.4 #10 |
+| Routing | Routing hellos sent on server, IoT and user VLANs | Oporto: solved. Warsaw (OSPF) and Munich (EIGRP): proposed | Solved / Proposed | 5.4 #4, 5.3 #3-4 |
+| Switching | Server and AP ports without port security or BPDU guard | Oporto: solved. Warsaw and Munich AP ports: proposed | Solved / Proposed | 5.4 #5, 5.3 #8 |
+| Switching | DTP active on the trunks | Oporto (SW12, MLS1, MLS2) | Solved | 5.4 #6 |
+| Switching | Rogue DHCP server in the IoT VLAN | Warsaw, Munich | Proposed | 5.3 #7 |
+| Availability | WAN queuing policy made the tunnels unstable | All routers | Solved (limitation documented) | 5.5 #9, 4.4 |
+
+Each member's subsection below keeps the full analysis of their own area (what is already protected, the risk of each weak spot, the countermeasure and the configuration). The Oporto DMZ ACL (*DMZ-IN*) and the *deny* lines that protect the new gateways were configured by Michał Binek and are in 5.5.
 
 #### 5.2 The Vault (Nuno Cunha)
 
