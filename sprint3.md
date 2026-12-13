@@ -712,7 +712,7 @@ The trunks between the MLSs already allowed VLANs 1–98 and 100–1005, so noth
 interface Vlan102
  description Transito para MLS5
  ip address 172.23.69.89 255.255.255.252
- ip ospf authentication-key REC0MP20
+ ip ospf authentication-key <key>
  no shutdown
 !
 router ospf 1
@@ -981,9 +981,11 @@ These tests are not shown as screenshots, because the ACL changes are an adjustm
 
 #### 2.9 Design decisions and known limitations
 
+This section lists the design decisions of both sites. The security weak spots of Warsaw and Munich that the statement does not cover, and their countermeasures, are analysed in section 5.3.
+
 - **VLAN 101 in Warsaw.** The transit VLAN between *MLS3* and *MLS5* used *VLAN 101* since Sprint 1. It was moved to *VLAN 102* so *VLAN 101* could be used for IoT, as the statement requires (2.7.2).
 - **DHCP domain name.** The statement does not define the domain the DHCP should give. We used the site subdomain (*warsaw.* and *munich.recomp2627m1b03.recomp.com*), the same approach used for the Vault (2.6).
-- **IoT server.** In Packet Tracer, the IoT service of a *Server-PT* takes over its whole web service. For this reason, the Warsaw and Munich devices are registered on the Oporto IoT server, and the site servers only run DNS, Email and Web (2.7.3).
+- **IoT server.** In Packet Tracer, the IoT service of a *Server-PT* takes over its whole web service. For this reason, the Warsaw and Munich devices are registered on the Oporto IoT server, and the site servers only run DNS, Email and Web (2.7.3). As a consequence, the IoT traffic of both sites crosses the WAN tunnels to Oporto (see 5.3, weak spots 1 and 5).
 - **DNS forwarding.** The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no forwarder option, so the forward to *8.8.8.8* is not configured. Following the professor's indication and the glue records lab (TP10), each site server has an *NS* record for the root (*.*) pointing to the Oporto DNS server, so the names of all sites can be resolved from any site (2.5). Internet names are only resolved if the Oporto DNS server can resolve them.
 
 ### 3. Oporto (HQ)
@@ -1555,6 +1557,98 @@ Because of the new equipment, services and networks introduced in this sprint (t
 #### 5.2 The Vault (Nuno Cunha)
 
 #### 5.3 Warsaw and Munich (João Fernandes)
+
+**Scope.** Warsaw (*BR1*, *MLS3*, *MLS4*, *MLS5*, *SW6*) and Munich (*BR2*, *Campus1*, *SW7*), the two site servers and the two IoT access points. The analysis was made on the running configurations exported at the end of the sprint (*ConfigFIles_Sprint3*) and on the ACL tests of section 2.8. The device hardening of the routers and multilayer switches (passwords, SSH, banner and syslog) was done by Michał Binek (5.5) and is present in the configurations of *BR1*, *BR2*, *Campus1*, *MLS3*, *MLS4* and *MLS5*, so it is not repeated here.
+
+**What is already protected.**
+
+- **Servers are not reachable from the Internet.** Both routers use PAT (*overload*) and no static NAT, so no connection can be opened from the Internet to the servers. *OUTSIDE-IN* also drops private, reserved and internal source addresses on the WAN interface.
+- **Router addresses and anti-spoofing.** All LAN ACLs block traffic to every router address, including the new ones (*192.168.103.30*, *192.168.203.30*, *192.168.203.62*), and only accept the LAN's own source addresses. The new server and IoT interfaces received ACLs that follow the same rules (*SERVER-IN* and *IOT-IN*, 2.8).
+- **IoT separated from the users.** The IoT devices are in their own VLAN (*VLAN 101*) and network, the access points use *WPA2-PSK* with *AES*, and each site has its own account on the IoT server, so one site cannot see or control the devices of the other (2.7.3).
+- **Access ports.** Since Sprint 2, the user ports have port security (*sticky*, maximum 2 MAC addresses) and BPDU guard, and the unused ports are in *VLAN 99* and shut down.
+- **EIGRP between BR2 and Campus1.** This link is authenticated with EIGRP MD5. The key chain *EIGRP* exists on both routers with the same key.
+
+**Weak spots outside the statement.** The statement defines what each site must have (servers, IoT, routing, PAT and the ACL adjustments), and these configurations work as specified. It does not say how the new elements should be protected against the cases below, so they are weak spots the statement did not cover, and not errors in the configuration.
+
+| # | Weak spot | Where | Risk | Countermeasure |
+| --- | --- | --- | --- | --- |
+| 1 | IoT devices can reach the internal networks of their site and of the other sites | Warsaw: SVI *Vlan101* of *MLS4*/*MLS5* and the IoT line of *MLS3-IN* (*permit ip 192.168.103.32 0.0.0.31 any*). Munich: last *permit* of *IOT-IN* | IoT devices are simple equipment with weak security. A compromised device can be used to attack the staff PCs | Only allow the IoT networks to reach the IoT server (*192.168.3.6*) and the DHCP server. The router addresses are already blocked (2.8) |
+| 2 | The site servers can start connections to any internal network | *SERVER-IN* on *BR1* Gi0/1 and *BR2* Gi0/2 (*permit <server network> any*) | A compromised server becomes an entry point to the internal LANs (the same case as the Oporto DMZ, 5.5 #5) | Same model as *DMZ-IN*: allow DNS answers, DNS queries to Oporto (*192.168.3.2*), replies (*established*) and *echo-reply*; deny the internal networks |
+| 3 | OSPF hellos are sent on the user and IoT VLANs in Warsaw | *MLS4* and *MLS5*: *Vlan10*, *20*, *30*, *40* and *101* are not passive | Any PC or IoT device can form an OSPF adjacency and redirect the traffic | *passive-interface* on these SVIs. The networks are still advertised, and *MLS4* and *MLS5* stay connected through *MLS3* (*Vlan100* and *Vlan102*) |
+| 4 | EIGRP hellos are sent on the Munich user LANs, without authentication | *BR2* Gi0/1.10, .20 and .30, *Campus1* Gi0/1 (only the BR2–Campus1 link uses MD5) | A device on a user LAN can form an EIGRP adjacency and inject routes | *passive-interface* on the user interfaces |
+| 5 | The branch traffic crosses the Internet in GRE without encryption | *Tunnel0* of *BR1* and *BR2* to Oporto | The IoT traffic to *192.168.3.6*, the DNS queries to Oporto and the traffic between sites can be read or changed on the provider network | GRE protected with IPsec (GRE over IPsec). It involves the four routers and must be agreed by the team. The authentication of the routing over the tunnels is in 5.5 #8 |
+| 6 | The access switches have no device hardening | *SW6* and *SW7*: console without password, no *enable secret*, no banner. Remote access is already refused: the *vty* lines have *login* without a password, and the switches have no management IP | Anyone with physical access controls the switch (for example, moves the AP port or disables port security) | Same template as 5.5 #1, without SSH |
+| 7 | Rogue DHCP server in the IoT VLAN | Munich: *SW7* has DHCP snooping and DAI only on VLANs 10, 20 and 30. Warsaw: DHCP snooping and DAI are disabled on *SW3*–*SW6* since Sprint 2 | A fake DHCP server gives the IoT devices a false gateway or DNS server | Munich: *ip dhcp snooping vlan 10,20,30,101* (the trunk to *BR2* is already trusted). Warsaw: not possible in Packet Tracer, where DAI dropped legitimate ARP on these switches (Sprint 2) |
+| 8 | The AP ports have no port security and no BPDU guard | *SW6* Fa0/21 and *SW7* Fa0/16 (only *portfast*) | Someone can replace the AP by a PC or a switch and enter the IoT VLAN, or send BPDUs and change the STP topology | *spanning-tree bpduguard enable* and port security with a maximum that fits the AP and its devices |
+| 9 | One shared WPA2 key for all IoT devices | Access points *WARSAW_IOT* and *MUNICH_IOT* | If the key leaks, the whole IoT VLAN is open, and changing it means reconfiguring every device | The statement requires *WPA2-PSK*. A strong passphrase, *AES* only, one SSID and VLAN per site, and weak spot 1 limit the damage. *WPA2-Enterprise* (802.1X with a RADIUS server) would give each device its own credentials |
+
+**Proposed configuration** (not applied in the delivered project):
+
+The ACL lines that change are replaced with the same sequence number (shown by *show access-lists*), so they stay above the final *deny ip any any*.
+
+- Weak spot 1, Warsaw. On *MLS4* and *MLS5*. The HSRP line keeps the hellos between the two switches. On *BR1*, the IoT line of *MLS3-IN* (added as line 185, 2.8) changes to *permit ip 192.168.103.32 0.0.0.31 host 192.168.3.6*:
+
+```
+ip access-list extended IOT-IN
+ permit udp any any eq bootps
+ permit udp 192.168.103.32 0.0.0.31 host 224.0.0.2 eq 1985
+ permit ip 192.168.103.32 0.0.0.31 host 192.168.3.6
+ deny ip any any
+!
+interface Vlan101
+ ip access-group IOT-IN in
+!
+```
+
+- Weak spot 1, Munich. On *BR2*, the last *permit* of *IOT-IN* changes to:
+
+```
+ip access-list extended IOT-IN
+ no <seq>
+ <seq> permit ip 192.168.203.32 0.0.0.31 host 192.168.3.6
+!
+```
+
+- Weak spot 3. On *MLS4* and *MLS5*:
+
+```
+router ospf 1
+ passive-interface Vlan10
+ passive-interface Vlan20
+ passive-interface Vlan30
+ passive-interface Vlan40
+ passive-interface Vlan101
+!
+```
+
+- Weak spot 4. On *BR2* (on *Campus1*, *passive-interface GigabitEthernet0/1*):
+
+```
+router eigrp 1
+ passive-interface GigabitEthernet0/1.10
+ passive-interface GigabitEthernet0/1.20
+ passive-interface GigabitEthernet0/1.30
+!
+```
+
+- Weak spots 6, 7 and 8. On *SW6* and *SW7* (the DHCP snooping line only on *SW7*; the AP port is Fa0/21 on *SW6* and Fa0/16 on *SW7*):
+
+```
+enable secret <password>
+service password-encryption
+username admin secret <password>
+banner motd #Authorised access only - RECOMP M1B03#
+line con 0
+ login local
+!
+ip dhcp snooping vlan 10,20,30,101
+!
+interface FastEthernet0/16
+ spanning-tree bpduguard enable
+ switchport port-security
+ switchport port-security maximum 5
+!
+```
 
 #### 5.4 Oporto (HQ) (Francisco Magalhães)
 
