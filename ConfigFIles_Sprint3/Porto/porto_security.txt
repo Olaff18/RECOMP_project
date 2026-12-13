@@ -1,0 +1,190 @@
+### SW11
+
+enable
+configure terminal
+!
+interface range FastEthernet0/1 - 5
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree bpduguard enable
+exit
+!
+interface GigabitEthernet0/1
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+exit
+!
+end
+write memory
+
+
+### SW12
+enable
+configure terminal
+!
+interface FastEthernet0/1
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree bpduguard enable
+exit
+!
+interface FastEthernet0/2
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ spanning-tree bpduguard enable
+exit
+!
+interface range GigabitEthernet0/1 - 2
+ switchport nonegotiate
+exit
+!
+end
+write memory
+
+
+### MLS1
+enable
+configure terminal
+!
+interface GigabitEthernet0/2
+ switchport nonegotiate
+exit
+!
+router ospf 1
+ passive-interface Vlan100
+ passive-interface Vlan101
+exit
+!
+ip access-list extended PROTECT-SRV-IOT
+ remark Users cannot reach Servers (VLAN100) or IoT (VLAN101); syslog allowed
+ permit udp any host 10.42.59.211 eq 514
+ deny ip any 10.42.59.208 0.0.0.15
+ deny ip any 10.42.59.224 0.0.0.15
+ permit ip any any
+exit
+!
+ip access-list extended IOT-IN
+ remark HSRP hellos between MLS1 and MLS2 (HSRP v2)
+ permit udp any host 224.0.0.102 eq 1985
+ remark DNS to the Oporto DNS server
+ permit udp 10.42.59.224 0.0.0.15 host 192.168.3.2 eq 53
+ remark IoT registration and control traffic to the IoT server
+ permit tcp 10.42.59.224 0.0.0.15 host 192.168.3.6
+ remark Everything else from the IoT network is denied
+ deny ip any any
+exit
+!
+interface Vlan10
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan20
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan30
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan40
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan101
+ ip access-group IOT-IN in
+exit
+!
+end
+write memory
+
+
+### MLS2
+
+enable
+configure terminal
+!
+interface GigabitEthernet0/2
+ switchport nonegotiate
+exit
+!
+router ospf 1
+ passive-interface Vlan100
+ passive-interface Vlan101
+exit
+!
+ip access-list extended PROTECT-SRV-IOT
+ remark Users cannot reach Servers (VLAN100) or IoT (VLAN101); syslog allowed
+ permit udp any host 10.42.59.211 eq 514
+ deny ip any 10.42.59.208 0.0.0.15
+ deny ip any 10.42.59.224 0.0.0.15
+ permit ip any any
+exit
+!
+ip access-list extended IOT-IN
+ remark HSRP hellos between MLS1 and MLS2 (HSRP v2)
+ permit udp any host 224.0.0.102 eq 1985
+ remark DNS to the Oporto DNS server
+ permit udp 10.42.59.224 0.0.0.15 host 192.168.3.2 eq 53
+ remark IoT registration and control traffic to the IoT server
+ permit tcp 10.42.59.224 0.0.0.15 host 192.168.3.6
+ remark Everything else from the IoT network is denied
+ deny ip any any
+exit
+!
+interface Vlan10
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan20
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan30
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan40
+ ip access-group PROTECT-SRV-IOT in
+exit
+interface Vlan101
+ ip access-group IOT-IN in
+exit
+!
+end
+write memory
+
+
+### OPORTO ROUTER
+
+enable
+configure terminal
+!
+ip access-list extended DMZ-IN
+ 5 permit udp host 192.168.3.7 host 10.42.59.211 eq 514
+exit
+!
+ip access-list extended PORTO-OUT
+ remark Other sites cannot reach Servers (VLAN100) or IoT (VLAN101); syslog allowed
+ permit udp any host 10.42.59.211 eq 514
+ remark Replies from the IoT server and the DNS server to the IoT devices
+ permit tcp host 192.168.3.6 10.42.59.224 0.0.0.15 established
+ permit udp host 192.168.3.2 eq 53 10.42.59.224 0.0.0.15
+ deny ip any 10.42.59.208 0.0.0.15
+ deny ip any 10.42.59.224 0.0.0.15
+ permit ip any any
+exit
+!
+interface GigabitEthernet0/0
+ ip access-group PORTO-OUT out
+exit
+interface GigabitEthernet0/1
+ ip access-group PORTO-OUT out
+exit
+!
+end
+write memory
