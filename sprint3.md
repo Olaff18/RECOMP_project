@@ -4,10 +4,10 @@
 
 | Name                  | Student Number | Role / Site Responsibility |
 | --------------------- | -------------- | -------------------------- |
-| Nuno Cunha            | 1211689        | *Oporto (HQ)*              |
+| Nuno Cunha            | 1211689        |  *The Vault*  |
 | *João Fernandes*      | *1211681*      | *Warsaw (BR1)*  *Munich (BR2)*           |
 | *Michał Binek*        | *1260224*      |              |
-| *Francisco Magalhães* | *1170589*      | *The Vault*                |
+| *Francisco Magalhães* | *1170589*      |  *Oporto (HQ)* |
 
 
 ### 1. Vault
@@ -986,3 +986,373 @@ These tests are not shown as screenshots, because the ACL changes are an adjustm
 - **IoT server.** In Packet Tracer, the IoT service of a *Server-PT* takes over its whole web service. For this reason, the Warsaw and Munich devices are registered on the Oporto IoT server, and the site servers only run DNS, Email and Web (2.7.3).
 - **DNS forwarding.** The DNS service of the *Server-PT* in Packet Tracer 8.2.2 has no forwarder option, so the forward to *8.8.8.8* is not configured. Following the professor's indication and the glue records lab (TP10), each site server has an *NS* record for the root (*.*) pointing to the Oporto DNS server, so the names of all sites can be resolved from any site (2.5). Internet names are only resolved if the Oporto DNS server can resolve them.
 
+### 3. Oporto (HQ)
+
+#### 3.1 Topology and addressing plan
+
+For Sprint 3 we added a DMZ, an internal server network for the Syslog server, and an IoT network to the Oporto site. The DMZ hangs off the Oporto router through SW11. SW12 connects to both multilayer switches and gives access ports to the Syslog server and the wireless Access Point. The IoT devices join the network through that Access Point.
+
+Oporto topology after the Sprint 3 changes:
+
+![Oporto Sprint 3 topology](prints/Francisco_Porto_Sprint3/Topology/Oporto_Topology.png)
+
+Our group number is G = 3, so the brief gives us `192.168.3.0/27` for the DMZ. The two extra `/28` networks came out of the address space Oporto had left: VLAN 100 for the internal Syslog server and VLAN 101 for IoT.
+
+| Purpose | VLAN | Network | Subnet mask | Default gateway |
+|---|---:|---|---|---|
+| DMZ | 110 | `192.168.3.0/27` | `255.255.255.224` | `192.168.3.1` |
+| Internal servers / Syslog | 100 | `10.42.59.208/28` | `255.255.255.240` | `10.42.59.222` (HSRP) |
+| IoT | 101 | `10.42.59.224/28` | `255.255.255.240` | `10.42.59.238` (HSRP) |
+
+Static addressing in the DMZ:
+
+| Device | IPv4 address | Subnet mask | Default gateway |
+|---|---|---|---|
+| Oporto router, `GigabitEthernet0/2` | `192.168.3.1` | `/27` | — |
+| DNS server | `192.168.3.2` | `/27` | `192.168.3.1` |
+| FTP server | `192.168.3.3` | `/27` | `192.168.3.1` |
+| HTTP server | `192.168.3.4` | `/27` | `192.168.3.1` |
+| Email server | `192.168.3.5` | `/27` | `192.168.3.1` |
+| IoT server | `192.168.3.6` | `/27` | `192.168.3.1` |
+
+Addressing for the internal servers and IoT:
+
+| Device | VLAN | IPv4 address | Subnet mask | Gateway |
+|---|---:|---|---|---|
+| MLS1 SVI | 100 | `10.42.59.209` | `/28` | — |
+| MLS2 SVI | 100 | `10.42.59.210` | `/28` | — |
+| Syslog server | 100 | `10.42.59.211` | `/28` | `10.42.59.222` |
+| HSRP virtual IP | 100 | `10.42.59.222` | — | — |
+| MLS1 SVI | 101 | `10.42.59.225` | `/28` | — |
+| MLS2 SVI | 101 | `10.42.59.226` | `/28` | — |
+| Webcam | 101 | `10.42.59.228` | `/28` | `10.42.59.238` |
+| Siren | 101 | `10.42.59.229` | `/28` | `10.42.59.238` |
+| Motion Detector | 101 | `10.42.59.230` | `/28` | `10.42.59.238` |
+| Light | 101 | `10.42.59.231` | `/28` | `10.42.59.238` |
+| HSRP virtual IP | 101 | `10.42.59.238` | — | — |
+
+The IoT devices use `192.168.3.2` for DNS. Their gateway and DNS settings are in the shared wireless/global settings screenshot. The AccessPoint-PT bridges the wireless devices into VLAN 101, and the screenshots don't show a separate management IP for it.
+
+#### 3.2 DMZ switch SW11 and blackhole VLAN
+
+SW11 is a new Layer 2 switch we added for the DMZ. VLAN 110, named `DMZ`, covers the five server ports and the uplink to the Oporto router. The connections are:
+
+| SW11 port | Connected device | VLAN |
+|---|---|---:|
+| FastEthernet0/1 | DNS server | 110 |
+| FastEthernet0/2 | FTP server | 110 |
+| FastEthernet0/3 | HTTP server | 110 |
+| FastEthernet0/4 | Email server | 110 |
+| FastEthernet0/5 | IoT server | 110 |
+| GigabitEthernet0/1 | Oporto router `GigabitEthernet0/2` | 110 |
+
+The router's `GigabitEthernet0/2` has the address `192.168.3.1/27` and is up/up. In our tests it pinged all five DMZ servers (`192.168.3.2` to `192.168.3.6`) with a 100% success rate.
+
+SW11 VLAN membership and interface status:
+
+![SW11 VLANs and interface status](prints/Francisco_Porto_Sprint3/Batch1_Network%20infrastructure/SW11.png)
+
+Oporto router interface status and the pings to the five DMZ servers:
+
+![Oporto router interfaces and DMZ reachability](prints/Francisco_Porto_Sprint3/Batch1_Network%20infrastructure/Oporto_Router.png)
+
+Like the other switches in the project, SW11 puts unused ports in **VLAN 99 (BLACKHOLE)**. `FastEthernet0/6` to `FastEthernet0/24` and `GigabitEthernet0/2` are in VLAN 99 with the description `NOT IN USE`, and they are administratively shut down. The `show vlan brief` and `show interfaces status` output shows both the VLAN membership and the disabled state.
+
+#### 3.3 SW12, VLANs 100 and 101, and HSRP
+
+SW12 is a second Layer 2 switch, connected to both multilayer switches:
+
+- SW12 `GigabitEthernet0/1` connects to MLS1 `GigabitEthernet0/2`.
+- SW12 `GigabitEthernet0/2` connects to MLS2 `GigabitEthernet0/2`.
+- SW12 `FastEthernet0/1` connects to the Syslog server in VLAN 100.
+- SW12 `FastEthernet0/2` connects to the Access Point in VLAN 101.
+
+Both uplinks are trunks with native VLAN 50, and they allow VLANs 50, 100 and 101. The output shows all three VLANs allowed, active and forwarding in spanning tree on both uplinks.
+
+VLAN 100 (`SERVERS`) uses `10.42.59.208/28`. MLS1 has `10.42.59.209`, MLS2 has `10.42.59.210` and the Syslog server has the static address `10.42.59.211`. HSRP group 100 uses the virtual IP `10.42.59.222`, with MLS1 at priority 150 (Active) and MLS2 at priority 100 (Standby).
+
+VLAN 101 (`IoT`) uses `10.42.59.224/28`. MLS1 has `10.42.59.225`, MLS2 has `10.42.59.226` and HSRP group 101 uses the virtual IP `10.42.59.238`. MLS1 is Active and MLS2 is Standby here as well.
+
+SW12 VLAN membership and trunk status:
+
+![SW12 VLANs and trunk status](prints/Francisco_Porto_Sprint3/Batch1_Network%20infrastructure/SW12.png)
+
+MLS1 VLANs, trunks and HSRP state:
+
+![MLS1 VLANs, trunks and HSRP](prints/Francisco_Porto_Sprint3/Batch1_Network%20infrastructure/MLS1.png)
+
+MLS2 VLANs, trunks and HSRP state:
+
+![MLS2 VLANs, trunks and HSRP](prints/Francisco_Porto_Sprint3/Batch1_Network%20infrastructure/MLS2.png)
+
+We also added VLAN 99 (`BLACKHOLE`) to SW12. Its unused access ports, `FastEthernet0/3` to `FastEthernet0/24`, are in VLAN 99 with the description `NOT IN USE`, and they are administratively shut down. The updated `show vlan brief` and `show interfaces status` output shows the VLAN membership and the disabled state. The two uplinks to MLS1 and MLS2 are still connected trunk ports.
+
+#### 3.4 Syslog server
+
+The Syslog server sits on SW12 in VLAN 100. It has the static address `10.42.59.211/28`, the default gateway `10.42.59.222` and the DNS server `192.168.3.2`, and the Syslog service is turned on.
+
+Syslog server IP configuration:
+
+![Syslog server IP configuration](prints/Francisco_Porto_Sprint3/Batch2_ServeraddressingandSyslog/Oporto-Syslog_IP_Configuration.png)
+
+Syslog service enabled and messages received:
+
+![Syslog service and received messages](prints/Francisco_Porto_Sprint3/Batch2_ServeraddressingandSyslog/Oporto-Syslog_Services.png)
+
+The event list we captured has messages from `10.42.59.209` and `10.42.59.210`, which are the VLAN 100 addresses of MLS1 and MLS2. `logging 10.42.59.211` is also in the running configuration of the Oporto router, MLS1, MLS2, SW1, SW2, SW11 and SW12:
+
+Oporto router:
+
+![Oporto router logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-Router-Logging_configuration.png)
+
+MLS1:
+
+![MLS1 logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-MLS1-Logging_configuration.png)
+
+MLS2:
+
+![MLS2 logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-MLS2-Logging_configuration.png)
+
+SW1:
+
+![SW1 logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-SW1-Logging_configuration.png)
+
+SW2:
+
+![SW2 logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-SW2-Logging_configuration.png)
+
+SW11:
+
+![SW11 logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-SW11-Logging_configuration.png)
+
+SW12:
+
+![SW12 logging configuration](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto-SW12-Logging_configuration.png)
+
+So all seven devices have the logging destination set. The list of received messages is only an example showing that the server gets messages from the devices. The report doesn't need one from every configured device.
+
+#### 3.5 Oporto IoT network
+
+The Access Point is plugged into SW12 in VLAN 101. Its wireless network is set up like this:
+
+| Setting | Value |
+|---|---|
+| SSID | `Oporto-IoT` |
+| Authentication | WPA2-PSK |
+| Encryption | AES |
+| Channel | 6 |
+
+Access Point wireless configuration:
+
+![Oporto Access Point wireless configuration](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-AP.png)
+
+We configured four IoT devices and registered them with the IoT server:
+
+| IoT device | IPv4 address | Subnet mask |
+|---|---|---|
+| Webcam (`Oporto-Cam`) | `10.42.59.228` | `255.255.255.240` |
+| Siren (`Oporto-Siren`) | `10.42.59.229` | `255.255.255.240` |
+| Motion Detector (`Oporto-Motion`) | `10.42.59.230` | `255.255.255.240` |
+| Light (`Oporto-Light`) | `10.42.59.231` | `255.255.255.240` |
+
+The shared wireless/global settings give the default gateway `10.42.59.238`, the DNS server `192.168.3.2`, the IoT registration server `192.168.3.6` and the username `iotPorto`.
+
+IoT registration/global settings:
+
+![IoT global network and registration settings](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-IoT-Devices_Global_Settings.png)
+
+Individual IoT device configurations:
+
+Webcam:
+
+![Webcam wireless and IP configuration](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-Webcam.png)
+
+Motion Detector:
+
+![Motion Detector wireless and IP configuration](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-Motion_Detector.png)
+
+Siren:
+
+![Siren wireless and IP configuration](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-Siren.png)
+
+Light:
+
+![Light wireless and IP configuration](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-Light.png)
+
+The IoT registration service is turned on at the Oporto IoT server, and the device list shows all four devices registered.
+
+IoT registration service and registered devices:
+
+![IoT registration service and accounts](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-IoT_Services_Username_Password.png)
+
+![Registered Oporto IoT devices](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-IoT_Registered_devices_list.png)
+
+We set up two automation conditions:
+
+| Condition | Trigger | Actions |
+|---|---|---|
+| `Oporto-Intrusion` | `Oporto-Motion` On is true | Set `Oporto-Cam` On to true; set `Oporto-Siren` On to true |
+| `Oporto-Clear-Intrusion` | `Oporto-Motion` On is false | Set `Oporto-Siren` On to false; set `Oporto-Cam` On to false |
+
+Both rules are enabled on the conditions page. The two state screenshots show the behaviour we wanted: when motion is detected the Webcam and Siren turn On, and when the motion stops they both turn Off. The Light is registered but neither rule touches it.
+
+IoT automation conditions and the two states:
+
+![Oporto IoT automation conditions](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-IoT-Device_Conditions.png)
+
+![IoT devices when motion is detected](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-IoT-Devices_When_Motion_Detected.png)
+
+![IoT devices when motion is no longer detected](prints/Francisco_Porto_Sprint3/Batch3_IoT/Oporto-IoT-Devices_When_Motion_Is_No_Longer_Detected.png)
+
+#### 3.6 OSPF routing
+
+The Oporto router and the two multilayer switches run OSPF process 1. The router advertises the DMZ network `192.168.3.0/27` in area 1, and its existing point-to-point networks stay in area 0. MLS1 and MLS2 advertise the new VLAN 100 and VLAN 101 networks.
+
+On the router, `show ip ospf neighbor` lists its adjacencies in the FULL state. MLS1 and MLS2 also show their OSPF neighbours, including the ones across VLAN 100 and VLAN 101. As for the routing tables, the router has the DMZ as a connected network and learns the two `/28` networks through OSPF. The MLSs have the new VLANs as connected networks, along with the routes to the remote sites.
+
+Oporto router OSPF neighbours and routing table:
+
+![Oporto router OSPF neighbours and routes](prints/Francisco_Porto_Sprint3/Batch4_RoutingandPAT/Oporto-Router_showipospfneighbor_showiproute.png)
+
+MLS1 OSPF neighbours and routing table:
+
+![MLS1 OSPF neighbours and routes](prints/Francisco_Porto_Sprint3/Batch4_RoutingandPAT/MLS1.png)
+
+MLS2 OSPF neighbours and routing table:
+
+![MLS2 OSPF neighbours and routes](prints/Francisco_Porto_Sprint3/Batch4_RoutingandPAT/MLS2.png)
+
+`show ip protocols` on the router lists OSPF process 1, the area 0 point-to-point networks and `192.168.3.0/27` in area 1. It also lists `GigabitEthernet0/2` as a passive interface, so no OSPF neighbours form on the link facing the DMZ.
+
+Oporto router routing protocols:
+
+![Oporto router routing protocols](prints/Francisco_Porto_Sprint3/Batch4_RoutingandPAT/Oporto-Router_showipprotocols.png)
+
+#### 3.7 PAT update and Internet connectivity
+
+The existing Oporto PAT access list allowed the original internal network `10.42.56.0/22`. We added the DMZ network `192.168.3.0/27` to it as a second source network. In the NAT statistics, `GigabitEthernet0/0/0` is the Internet-facing interface, and `GigabitEthernet0/0`, `GigabitEthernet0/1` and `GigabitEthernet0/2` are the inside interfaces.
+
+The translations we captured include connections from DMZ and IoT addresses, so the new networks do get translated. A DMZ server also pinged `8.8.8.8` and got all four replies.
+
+PAT access list, NAT statistics and translations:
+
+![Oporto PAT ACL, statistics and translations](prints/Francisco_Porto_Sprint3/Batch4_RoutingandPAT/Oporto-Router_showaccess-lists1_showipnatstatistics_showipnattranslations.png)
+
+Successful Internet ping from a DMZ server:
+
+![Successful ping to 8.8.8.8 from the DMZ](prints/Francisco_Porto_Sprint3/Batch4_RoutingandPAT/successful_ping_to_8-8-8-8_from_a_DMZ_server.png)
+
+#### 3.8 DNS and DHCP
+
+The Oporto DNS server has the static address `192.168.3.2/27` and the default gateway `192.168.3.1`, and DNS is turned on. Its records are:
+
+- The root (`.`) NS record and the Oporto DNS A record.
+- The `recomp2627m1b03.recomp.com` NS record and the Oporto A record.
+- A records for the Oporto web, FTP, Email and IoT services.
+- NS records and matching A records for the Warsaw, Munich and Vault DNS servers.
+
+The service records point to these addresses:
+
+| DNS name | Type | Address / target |
+|---|---|---|
+| `dns.oporto.recomp2627m1b03.recomp.com` | A | `192.168.3.2` |
+| `www.porto.recomp2627m1b03.recomp.com` | A | `192.168.3.4` |
+| `ftp.porto.recomp2627m1b03.recomp.com` | A | `192.168.3.3` |
+| `mail.porto.recomp2627m1b03.recomp.com` | A | `192.168.3.5` |
+| `www.iot.recomp2627m1b03.recomp.com` | A | `192.168.3.6` |
+
+The Warsaw, Munich and Vault subdomains are delegated to their own DNS servers. The resource-record list is below.
+
+DNS server IP configuration and resource records:
+
+![Oporto DNS server IP configuration](prints/Francisco_Porto_Sprint3/Batch2_ServeraddressingandSyslog/Oporto-DNS.png)
+
+![Oporto DNS resource records](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_DNS_Records.png)
+
+From a client we resolved and pinged the Oporto web, FTP and Email names, and got replies from `192.168.3.4`, `192.168.3.3` and `192.168.3.5`.
+
+Client DNS resolution tests:
+
+![Successful DNS resolution and ping tests](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_DNS_Resolution.png)
+
+We couldn't configure the DNS forwarding to `8.8.8.8`, because the graphical DNS service of the Packet Tracer Server-PT has no forwarding option. Instead, the DNS hierarchy is built from NS records and the matching A records (glue records). This is a Packet Tracer limitation, so forwarding of unresolved queries is not implemented.
+
+In all four existing Oporto DHCP pools on both MLS1 and MLS2 (`STAFF_POOL`, `ACCOUNTING_POOL`, `HR_POOL` and `USERS_POOL`) we changed the DNS option to `192.168.3.2`. The pool networks, default gateways and domain-name settings are the same as before.
+
+MLS1 DHCP pool configuration:
+
+![MLS1 DHCP pools using the Oporto DNS server](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto_DHCP_MLS1.png)
+
+MLS2 DHCP pool configuration:
+
+![MLS2 DHCP pools using the Oporto DNS server](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto_DHCP_MLS2.png)
+
+`ipconfig /all` on a DHCP client shows it gets `192.168.3.2` as its DNS server.
+
+DHCP client configuration:
+
+![DHCP client showing DNS server 192.168.3.2](prints/Francisco_Porto_Sprint3/Batch6_DHCPandSyslogverification/Oporto_DHCP_Client.png)
+
+#### 3.9 Application services
+
+##### HTTP and HTTPS
+
+The HTTP server has the address `192.168.3.4/27`, the default gateway `192.168.3.1` and the DNS server `192.168.3.2`. HTTP and HTTPS are both turned on. We edited its `index.html` so the page says "Welcome to Porto." A client browser opened `http://www.porto.recomp2627m1b03.recomp.com` and showed that page.
+
+![HTTP server IP configuration](prints/Francisco_Porto_Sprint3/Batch2_ServeraddressingandSyslog/Oporto-HTTP.png)
+
+![HTTP and HTTPS services enabled](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto-HTTP_servicesenabled.png)
+
+![HTTP server index.html content](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto-HTTP_indexhtml.png)
+
+![Browser displaying the Porto webpage](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Browser_displaying_the_Porto_webpage.png)
+
+##### FTP
+
+The FTP server has the address `192.168.3.3/27`, the default gateway `192.168.3.1` and the DNS server `192.168.3.2`. FTP is turned on, and the `recomp3` account has the permissions shown in the service screen. A client connected to the server, logged in as `recomp3` and listed the FTP directory.
+
+![FTP server IP configuration](prints/Francisco_Porto_Sprint3/Batch2_ServeraddressingandSyslog/Oporto-FTP.png)
+
+![FTP service and recomp3 account](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_FTP_Service.png)
+
+![Successful FTP login and directory listing](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_FTP_Login.png)
+
+##### Email
+
+The Email server has the address `192.168.3.5/27`, the default gateway `192.168.3.1` and the DNS server `192.168.3.2`. SMTP and POP3 are turned on and the domain is `mail.porto.recomp2627m1b03.recomp.com`. The accounts `porto`, `warsaw` and `munich` exist. The screenshots show a test message being sent and then received from the POP3 server.
+
+![Email server IP configuration](prints/Francisco_Porto_Sprint3/Batch2_ServeraddressingandSyslog/Oporto-Email.png)
+
+![Email domain, SMTP/POP3 and user accounts](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_Email_Service_Accounts.png)
+
+![Email test message sent](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_Email_Sent.png)
+
+![Email test message received successfully](prints/Francisco_Porto_Sprint3/Batch5_Applicationservices/Oporto_Email_Received.png)
+
+#### 3.10 VLAN 99 (BLACKHOLE) on the new switches
+
+We followed the convention already used on SW1 and added **VLAN 99 (BLACKHOLE)** to both new access switches. Unused ports go in VLAN 99 with the description `NOT IN USE` and are shut down. The ports in use (servers, AP and uplinks) stay in their own VLANs or in trunk mode.
+
+| Switch | Active ports retained | Unused ports assigned to VLAN 99 and shut down |
+|---|---|---|
+| SW11 | Fa0/1–Fa0/5 and Gi0/1 in VLAN 110 | Fa0/6–Fa0/24 and Gi0/2 |
+| SW12 | Fa0/1 in VLAN 100; Fa0/2 in VLAN 101; Gi0/1 and Gi0/2 as trunks | Fa0/3–Fa0/24 |
+
+The SW11 output shows VLAN 99 membership and the unused ports in the `disabled` state. The SW12 output shows the same: Fa0/3–Fa0/24 are in VLAN 99 and in the `disabled` state.
+
+#### 3.11 Oporto implementation summary and evidence
+
+What the screenshots cover for Oporto in Sprint 3:
+
+- The DMZ is connected through SW11, and all five DMZ servers answer pings from the Oporto router.
+- VLANs 100 and 101 exist on the multilayer switches and on SW12, and the SW12 uplinks carry VLANs 50, 100 and 101.
+- HSRP works on both new VLANs, with MLS1 Active and MLS2 Standby.
+- VLAN 99 (BLACKHOLE) is on SW11 and SW12 for the unused ports.
+- The Syslog service is on and receives messages from MLS1 and MLS2.
+- Four IoT devices are registered, and the two automation conditions show the intrusion and the clear states.
+- The OSPF adjacencies are FULL and the routing tables have the new networks.
+- PAT includes the DMZ network, and a DMZ server reaches `8.8.8.8`.
+- DNS resolves the Oporto web, FTP and Email hostnames, and DHCP clients get `192.168.3.2` as their DNS server.
+- HTTP/HTTPS, FTP and Email are turned on, with a client test for each.
+
+The DNS forwarding limitation from section 3.8 still applies. The Syslog screenshot is just an example of the messages the server receives.
