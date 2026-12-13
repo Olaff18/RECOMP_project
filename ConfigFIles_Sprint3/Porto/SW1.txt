@@ -1,0 +1,5 @@
+enable
+configure terminal
+logging 10.42.59.211
+end
+write memory

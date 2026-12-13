@@ -1,0 +1,57 @@
+enable
+configure terminal
+hostname SW12
+vlan 50
+exit
+vlan 99
+ name BLACKHOLE
+exit
+vlan 100
+ name SERVERS
+exit
+vlan 101
+ name IoT
+exit
+interface FastEthernet0/1
+ description Oporto Syslog Server
+ switchport mode access
+ switchport access vlan 100
+ spanning-tree portfast
+ no shutdown
+exit
+interface FastEthernet0/2
+ description Oporto Access Point - VLAN 101
+ switchport mode access
+ switchport access vlan 101
+ spanning-tree portfast
+ no shutdown
+exit
+interface range FastEthernet0/3 - 24
+ description NOT IN USE
+ switchport mode access
+ switchport access vlan 99
+ shutdown
+exit
+interface GigabitEthernet0/1
+ description Trunk to MLS1 Gi0/2
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 50,100,101
+ switchport mode trunk
+ no shutdown
+exit
+interface GigabitEthernet0/2
+ description Trunk to MLS2 Gi0/2
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 50,100,101
+ switchport mode trunk
+ no shutdown
+exit
+interface Vlan100
+ description SW12 management in SERVERS VLAN
+ ip address 10.42.59.212 255.255.255.240
+ no shutdown
+exit
+ip default-gateway 10.42.59.222
+logging 10.42.59.211
+end
+write memory

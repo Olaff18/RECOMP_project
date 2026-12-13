@@ -1,0 +1,67 @@
+enable
+configure terminal
+ip dhcp pool STAFF_POOL
+ no dns-server 8.8.8.8
+ dns-server 192.168.3.2
+exit
+ip dhcp pool ACCOUNTING_POOL
+ no dns-server 8.8.8.8
+ dns-server 192.168.3.2
+exit
+ip dhcp pool HR_POOL
+ no dns-server 8.8.8.8
+ dns-server 192.168.3.2
+exit
+ip dhcp pool USERS_POOL
+ no dns-server 8.8.8.8
+ dns-server 192.168.3.2
+exit
+vlan 50
+exit
+vlan 100
+ name SERVERS
+exit
+vlan 101
+ name IoT
+exit
+interface Port-channel1
+ switchport trunk allowed vlan 10,20,30,40,50,100,101
+exit
+interface FastEthernet0/1
+ switchport trunk allowed vlan 10,20,30,40,50,100,101
+exit
+interface FastEthernet0/2
+ switchport trunk allowed vlan 10,20,30,40,50,100,101
+exit
+interface GigabitEthernet0/2
+ description Trunk to SW12
+ switchport trunk native vlan 50
+ switchport trunk allowed vlan 50,100,101
+ switchport mode trunk
+ no shutdown
+exit
+interface Vlan100
+ description SERVERS
+ ip address 10.42.59.209 255.255.255.240
+ standby version 2
+ standby 100 ip 10.42.59.222
+ standby 100 priority 150
+ standby 100 preempt
+ no shutdown
+exit
+interface Vlan101
+ description IoT
+ ip address 10.42.59.225 255.255.255.240
+ standby version 2
+ standby 101 ip 10.42.59.238
+ standby 101 priority 150
+ standby 101 preempt
+ no shutdown
+exit
+router ospf 1
+ network 10.42.59.208 0.0.0.15 area 1
+ network 10.42.59.224 0.0.0.15 area 1
+exit
+logging 10.42.59.211
+end
+write memory

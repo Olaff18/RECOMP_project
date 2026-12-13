@@ -1,0 +1,15 @@
+enable
+configure terminal
+interface GigabitEthernet0/2
+ description Oporto DMZ - SW11
+ ip address 192.168.3.1 255.255.255.224
+ ip nat inside
+ no shutdown
+exit
+router ospf 1
+ network 192.168.3.0 0.0.0.31 area 1
+exit
+access-list 1 permit 192.168.3.0 0.0.0.31
+logging 10.42.59.211
+end
+write memory

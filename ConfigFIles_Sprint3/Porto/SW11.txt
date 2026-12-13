@@ -1,0 +1,43 @@
+enable
+configure terminal
+hostname SW11
+vlan 99
+ name BLACKHOLE
+exit
+vlan 110
+ name DMZ
+exit
+interface range FastEthernet0/1 - 5
+ description DMZ server ports
+ switchport mode access
+ switchport access vlan 110
+ spanning-tree portfast
+ no shutdown
+exit
+interface GigabitEthernet0/1
+ description Access link to Oporto router Gi0/2
+ switchport mode access
+ switchport access vlan 110
+ no shutdown
+exit
+interface range FastEthernet0/6 - 24
+ description NOT IN USE
+ switchport mode access
+ switchport access vlan 99
+ shutdown
+exit
+interface GigabitEthernet0/2
+ description NOT IN USE
+ switchport mode access
+ switchport access vlan 99
+ shutdown
+exit
+interface Vlan110
+ description SW11 management in DMZ
+ ip address 192.168.3.7 255.255.255.224
+ no shutdown
+exit
+ip default-gateway 192.168.3.1
+logging 10.42.59.211
+end
+write memory
