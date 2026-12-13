@@ -1652,6 +1652,134 @@ interface FastEthernet0/16
 
 #### 5.4 Oporto (HQ) (Francisco Magalhães)
 
+**Scope.** Oporto: the *Oporto* router, *MLS1*, *MLS2*, *SW1* and *SW2*, plus what we added in Sprint 3: the DMZ switch *SW11*, *SW12* (Syslog server and access point), the five DMZ servers, the Syslog server and the IoT network (*VLAN 101*). The analysis was done on the running configurations of *Oporto*, *MLS1*, *MLS2*, *SW11* and *SW12* and on the ACLs already configured (*MLS1-IN*, *MLS2-IN*, *DMZ-IN* and *OUTSIDE-IN*). QoS for this site has its own section and is not repeated here.
+
+**What is already protected.**
+
+- **Servers are not reachable from the Internet.** The *Oporto* router uses PAT (*overload*) and has no static NAT, so nothing from the Internet can open a connection to the DMZ servers. *OUTSIDE-IN* also drops private, reserved and internal source addresses on the WAN interface (*GigabitEthernet0/0/0*) and blocks traffic addressed to the router.
+- **DMZ separated from the internal networks.** *DMZ-IN* only lets the DMZ servers send replies (*tcp established*, *echo-reply*) and DNS, and denies the private networks (*10.0.0.0/8*, *172.16.0.0/12*, *192.168.0.0/16*, *192.186.0.0/16*). A compromised server cannot start connections to the LANs.
+- **Router addresses and anti-spoofing.** *MLS1-IN* and *MLS2-IN* block traffic to the router addresses of the three sites and only accept Oporto source addresses (*10.42.56.0/22*).
+- **Device access.** The router, *MLS1* and *MLS2* have *enable secret*, encrypted passwords, a local user, SSH version 2 only on the *vty* lines, a console with login and a banner.
+- **Unused ports.** On *SW11* and *SW12* the unused ports are in *VLAN 99* (BLACKHOLE) and shut down. The trunks from *SW12* to the multilayer switches use native *VLAN 50* and only allow *VLANs 50, 100 and 101*.
+- **IoT.** The access point uses *WPA2-PSK* with *AES* (WPA2-PSK is what the statement asks for) and the IoT devices have their own VLAN and network.
+
+**Weak spots outside the statement.** The statement says what the site must have (DMZ, Syslog, IoT, DNS, DHCP and routing) and the configurations do that. It does not say how to protect the new parts, so the points below are weak spots the statement did not cover, not mistakes in the configuration. Two limits of Packet Tracer 8.2.2 changed the solution: it does not accept ACLs on *Tunnel* interfaces, and the *log* keyword is rejected in the ACLs of the multilayer switches.
+
+| # | Weak spot | Where | Risk | Countermeasure |
+| --- | --- | --- | --- | --- |
+| 1 | User VLANs can reach the Syslog and IoT networks | *MLS1* and *MLS2*: *Vlan10*, *20*, *30* and *40* have no ACL, and traffic between VLANs never goes through the router ACLs | A user PC can reach the Syslog server and the IoT devices | ACL *PROTECT-SRV-IOT* inbound on the four user SVIs. Syslog (*udp 514*) is still allowed |
+| 2 | Other sites can reach the Syslog and IoT networks | *Oporto* router: *Tunnel0* to *Tunnel2* have no ACL | A device in Warsaw, Munich or the Vault can reach the IoT devices and the Syslog server | ACL *PORTO-OUT*, outbound on *GigabitEthernet0/0* and *GigabitEthernet0/1* (towards the MLSs), since the tunnels do not accept ACLs. Replies from the IoT and DNS servers are still allowed |
+| 3 | IoT devices can reach any network | *MLS1-IN*, *MLS2-IN* (*permit ip 10.42.56.0 0.0.3.255 any*) and PAT list 1 include the IoT network (*10.42.59.224/28*) | IoT devices are simple and have weak security. If one is compromised it can be used against the staff PCs, other sites or the Internet | ACL *IOT-IN* inbound on *Vlan101*: only DNS to *192.168.3.2*, TCP to the IoT server *192.168.3.6* and the HSRP hellos |
+| 4 | OSPF hellos are sent on the Servers and IoT VLANs | *MLS1* and *MLS2*: *Vlan100* and *Vlan101* are not passive | An IoT device can form an OSPF adjacency and redirect traffic | *passive-interface* on *Vlan100* and *Vlan101*. The networks are still advertised |
+| 5 | The new server ports and the AP port have no port security | *SW11* Fa0/1 to Fa0/5 and Gi0/1, *SW12* Fa0/1 and Fa0/2 (only *portfast*) | Someone can replace a server with a PC, or the AP with a PC or a switch, and get into the DMZ or the IoT VLAN, or send BPDUs and change the STP topology | Port security with *sticky* addresses and *BPDU guard* on the *portfast* ports (below) |
+| 6 | DTP is active on the trunks to *SW12* | *SW12* Gi0/1 and Gi0/2, *MLS1* and *MLS2* Gi0/2 | A device can negotiate a trunk and see all the VLANs | *switchport nonegotiate* on both ends of the trunks |
+| 7 | Syslog messages from *SW11* do not reach the Syslog server | *DMZ-IN*: the line that denies *192.168.3.0/27* to *10.0.0.0/8* also blocks *SW11* (*192.168.3.7*) | Security events from the DMZ switch, like a port-security violation, are lost | New line 5 in *DMZ-IN*: permit *udp* from *192.168.3.7* to *10.42.59.211*, port 514 |
+| 8 | One WPA2 key shared by all IoT devices | Access point *Oporto-IoT* | If the key leaks the whole IoT VLAN is open, and changing it means reconfiguring every device | Not possible in the CLI. A strong passphrase, *AES* only and weak spot 3 limit the damage. *WPA2-Enterprise* would give each device its own credentials |
+| 9 | No device hardening on the access switches (not applied) | *SW11* and *SW12*: console without password, no *enable secret*, no banner, *vty* lines with *login* and no password | Anyone with physical access controls the switch, for example moving the AP port or disabling port security | Same template as the router and the MLSs: *enable secret*, user, *login local* on the console and banner |
+| 10 | OSPF hellos are not authenticated (not applied) | *Oporto*, *MLS1* and *MLS2*: the *ip ospf authentication-key* lines are there, but there is no *ip ospf authentication* on the interfaces | A device that sends OSPF hellos can form an adjacency | *ip ospf authentication* on the OSPF interfaces, with the existing key |
+
+**Applied configuration:**
+
+- Weak spot 5, *SW11*. One MAC per DMZ server, with *violation shutdown*, so a foreign device is shut out right away. On the uplink to the router the mode is *restrict*, so a spoofed address cannot take the whole DMZ down:
+
+```
+interface range FastEthernet0/1 - 5
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet0/1
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+!
+```
+
+- Weak spots 5 and 6, *SW12*. The Syslog server has one MAC. The access point bridges the IoT devices, so the switch sees the AP and the four devices (webcam, siren, motion detector and light). The maximum is 5 and the mode is *restrict*, because with *shutdown* one rogue wireless device would disable the AP port and the whole IoT network. DTP is turned off on the two trunks:
+
+```
+interface FastEthernet0/1
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree bpduguard enable
+!
+interface FastEthernet0/2
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ spanning-tree bpduguard enable
+!
+interface range GigabitEthernet0/1 - 2
+ switchport nonegotiate
+!
+```
+
+- Weak spots 1, 3, 4 and 6, *MLS1* and *MLS2* (same configuration on both). The HSRP line in *IOT-IN* keeps the hellos between the two switches working, and the last *deny* gives a hit counter:
+
+```
+interface GigabitEthernet0/2
+ switchport nonegotiate
+!
+router ospf 1
+ passive-interface Vlan100
+ passive-interface Vlan101
+!
+ip access-list extended PROTECT-SRV-IOT
+ permit udp any host 10.42.59.211 eq 514
+ deny ip any 10.42.59.208 0.0.0.15
+ deny ip any 10.42.59.224 0.0.0.15
+ permit ip any any
+!
+ip access-list extended IOT-IN
+ permit udp any host 224.0.0.102 eq 1985
+ permit udp 10.42.59.224 0.0.0.15 host 192.168.3.2 eq 53
+ permit tcp 10.42.59.224 0.0.0.15 host 192.168.3.6
+ deny ip any any
+!
+interface Vlan10
+ ip access-group PROTECT-SRV-IOT in
+interface Vlan20
+ ip access-group PROTECT-SRV-IOT in
+interface Vlan30
+ ip access-group PROTECT-SRV-IOT in
+interface Vlan40
+ ip access-group PROTECT-SRV-IOT in
+interface Vlan101
+ ip access-group IOT-IN in
+!
+```
+
+- Weak spots 2 and 7, *Oporto* router. The new line in *DMZ-IN* has sequence number 5 so it sits above the *deny* lines. *PORTO-OUT* allows the replies of the IoT server and of the DNS server to the IoT devices, which the last two *deny* lines would block otherwise. Traffic from the tunnels and the routing protocols still passes through the last *permit*:
+
+```
+ip access-list extended DMZ-IN
+ 5 permit udp host 192.168.3.7 host 10.42.59.211 eq 514
+!
+ip access-list extended PORTO-OUT
+ permit udp any host 10.42.59.211 eq 514
+ permit tcp host 192.168.3.6 10.42.59.224 0.0.0.15 established
+ permit udp host 192.168.3.2 eq 53 10.42.59.224 0.0.0.15
+ deny ip any 10.42.59.208 0.0.0.15
+ deny ip any 10.42.59.224 0.0.0.15
+ permit ip any any
+!
+interface GigabitEthernet0/0
+ ip access-group PORTO-OUT out
+interface GigabitEthernet0/1
+ ip access-group PORTO-OUT out
+!
+```
+
 #### 5.5 Michał Binek - device hardening, DMZ and gateway protection, QoS
 
 | # | Problem | Where | Risk | Countermeasure | Status |
