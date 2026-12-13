@@ -1,0 +1,101 @@
+-- Security hardening and ACL changes - Sprint 3 - M1B03 (Michał Binek's part)
+
+========================================================================
+== 1. DEVICE HARDENING - all 4 routers + Campus1 + R1 + MLS1..MLS5
+========================================================================
+! Password for the lab = cisco, user = admin (lab credentials only).
+! "crypto key generate rsa" must be typed by hand: Packet Tracer asks for the modulus
+! (type 1024). The one-line "modulus 1024" form is rejected by Packet Tracer.
+
+enable
+configure terminal
+enable secret cisco
+service password-encryption
+username admin secret cisco
+ip domain-name recomp.com
+crypto key generate rsa
+ 1024
+ip ssh version 2
+banner motd #Authorised access only - RECOMP M1B03#
+line con 0
+ login local
+line vty 0 4
+ login local
+ transport input ssh
+service timestamps log datetime msec
+logging host 10.42.59.211
+end
+write memory
+
+! On the multilayer switches MLS1..MLS5 use "line vty 0 15" instead of "line vty 0 4".
+! Syslog server: Oporto-Syslog 10.42.59.211 (Syslog service ON).
+! Note: "logging trap informational" is rejected by Packet Tracer; the default level is already informational.
+
+========================================================================
+== 2. DMZ PROTECTION - Oporto router (DMZ 192.168.3.0/27 on Gi0/2)
+========================================================================
+! The DMZ servers may answer clients and reach the Internet, but cannot start connections to any
+! internal network (10/8, 172.16/12, 192.168/16, 192.186/16).
+
+enable
+configure terminal
+ip access-list extended DMZ-IN
+ permit udp host 192.168.3.2 any eq domain
+ permit udp host 192.168.3.2 eq domain any
+ permit tcp 192.168.3.0 0.0.0.31 any established
+ permit icmp 192.168.3.0 0.0.0.31 any echo-reply
+ deny ip 192.168.3.0 0.0.0.31 10.0.0.0 0.255.255.255
+ deny ip 192.168.3.0 0.0.0.31 172.16.0.0 0.15.255.255
+ deny ip 192.168.3.0 0.0.0.31 192.168.0.0 0.0.255.255
+ deny ip 192.168.3.0 0.0.0.31 192.186.0.0 0.0.255.255
+ permit ip 192.168.3.0 0.0.0.31 any
+ deny ip any any
+interface GigabitEthernet0/2
+ ip access-group DMZ-IN in
+end
+
+========================================================================
+== 3. PROTECT THE NEW GATEWAYS (DMZ 192.168.3.1 and Vault 10.31.111.1 / .6)
+========================================================================
+! These three lines were inserted at the top of the existing LAN ACLs, so that internal hosts
+! cannot reach the new gateways (they are managed only from the router consoles).
+!   5 deny ip any host 192.168.3.1
+!   6 deny ip any host 10.31.111.1
+!   7 deny ip any host 10.31.111.6
+! ACLs changed:
+!   Oporto : MLS1-IN, MLS2-IN
+!   Warsaw : MLS3-IN
+!   Munich : STAFF-IN, ACCOUNTING-IN, HR-IN, CAMPUS1-IN
+!   Campus1: USERS-IN, BR2-IN
+! Example (repeat for each ACL above):
+
+enable
+configure terminal
+ip access-list extended MLS1-IN
+ 5 deny ip any host 192.168.3.1
+ 6 deny ip any host 10.31.111.1
+ 7 deny ip any host 10.31.111.6
+end
+
+========================================================================
+== 4. VAULT WAN PROTECTION (Vault-RT-WAN)
+========================================================================
+! Vault-Inbound-ACL already existed (anti-spoofing, GRE only from the 3 tunnel peers, replies only);
+! it was not attached to the WAN port. It is now applied inbound.
+
+enable
+configure terminal
+interface GigabitEthernet0/0/0
+ ip access-group Vault-Inbound-ACL in
+end
+
+========================================================================
+== VERIFICATION COMMANDS
+========================================================================
+show ip ssh
+show running-config | include banner|logging|username|enable secret
+show ip access-lists DMZ-IN
+show ip access-lists MLS1-IN
+show access-lists Vault-Inbound-ACL
+show logging
+(Oporto-Syslog server: Services > SYSLOG > table of received messages)

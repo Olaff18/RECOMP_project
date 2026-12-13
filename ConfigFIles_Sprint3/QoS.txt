@@ -1,0 +1,263 @@
+-- QoS (Quality of Service) - Sprint 3 - M1B03
+-- Applies to: Oporto (HQ), Warsaw (BR1), Munich (BR2), Vault routers.
+-- Design: classify + mark DSCP where traffic ENTERS the router (LAN ports, policy MARK-IN),
+--         queue per class where traffic LEAVES to the WAN (policy WAN-OUT, Gi0/0/0).
+-- Packet Tracer limitation: WAN-OUT is defined on every router but is NOT attached to Gi0/0/0 in the
+-- final .pkt, because attaching it made the GRE tunnels flap (EIGRP "retry limit exceeded", OSPF stuck in
+-- EXSTART/EXCHANGE). The attach commands are listed at the end of each router for a real device.
+
+========================================================================
+== COMMON PART (same on the 4 routers)
+========================================================================
+
+enable
+configure terminal
+
+! --- 1. Traffic classification (by protocol / port) ---
+ip access-list extended QOS-BUSINESS
+ permit udp any any eq domain
+ permit udp any eq domain any
+ permit tcp any any eq www
+ permit tcp any eq www any
+ permit tcp any any eq 443
+ permit tcp any eq 443 any
+ permit tcp any any eq smtp
+ permit tcp any any eq pop3
+ip access-list extended QOS-MGMT
+ permit udp any any eq 514
+ permit icmp any any
+ip access-list extended QOS-BULK
+ permit tcp any any eq 20
+ permit tcp any any eq ftp
+ permit tcp any eq 20 any
+ permit tcp any eq ftp any
+
+! --- 2. Class maps for ingress marking ---
+class-map match-any CM-BUSINESS
+ match access-group name QOS-BUSINESS
+class-map match-any CM-MGMT
+ match access-group name QOS-MGMT
+class-map match-any CM-BULK
+ match access-group name QOS-BULK
+
+! --- 3. Class maps for egress queuing (match the DSCP set by MARK-IN) ---
+class-map match-any EG-CONTROL
+ match ip dscp cs6
+class-map match-any EG-BUSINESS
+ match ip dscp af21
+class-map match-any EG-MGMT
+ match ip dscp cs2
+class-map match-any EG-BULK
+ match ip dscp af11
+end
+
+========================================================================
+== OPORTO (HQ router)
+========================================================================
+
+enable
+configure terminal
+
+! IoT traffic of Oporto: IoT VLAN 10.42.59.224/28 and the IoT server in the DMZ (192.168.3.6)
+ip access-list extended QOS-IOT
+ permit ip 10.42.59.224 0.0.0.15 any
+ permit ip any 10.42.59.224 0.0.0.15
+ permit ip host 192.168.3.6 any
+ permit ip any host 192.168.3.6
+class-map match-any CM-IOT
+ match access-group name QOS-IOT
+class-map match-any EG-IOT
+ match ip dscp af41
+
+! Marking at the LAN entry (order matters: IoT first)
+policy-map MARK-IN
+ class CM-IOT
+  set ip dscp af41
+ class CM-BUSINESS
+  set ip dscp af21
+ class CM-MGMT
+  set ip dscp cs2
+ class CM-BULK
+  set ip dscp af11
+
+! Queuing towards the WAN (total guaranteed = 70%, IOS limit is 75%)
+policy-map WAN-OUT
+ class EG-CONTROL
+  bandwidth percent 10
+ class EG-IOT
+  bandwidth percent 10
+ class EG-BUSINESS
+  bandwidth percent 35
+ class EG-MGMT
+  bandwidth percent 5
+ class EG-BULK
+  bandwidth percent 10
+ class class-default
+  fair-queue
+
+interface GigabitEthernet0/0
+ service-policy input MARK-IN
+interface GigabitEthernet0/1
+ service-policy input MARK-IN
+interface GigabitEthernet0/2
+ service-policy input MARK-IN
+interface GigabitEthernet0/0/0
+ bandwidth 2000
+end
+! NOT applied in the final .pkt (tunnels flap in Packet Tracer). On real equipment:
+!   interface GigabitEthernet0/0/0
+!    service-policy output WAN-OUT
+
+========================================================================
+== WARSAW (BR1)
+========================================================================
+
+enable
+configure terminal
+
+ip access-list extended QOS-IOT
+ permit ip 192.168.103.32 0.0.0.31 any
+ permit ip any 192.168.103.32 0.0.0.31
+class-map match-any CM-IOT
+ match access-group name QOS-IOT
+class-map match-any EG-IOT
+ match ip dscp af41
+
+policy-map MARK-IN
+ class CM-IOT
+  set ip dscp af41
+ class CM-BUSINESS
+  set ip dscp af21
+ class CM-MGMT
+  set ip dscp cs2
+ class CM-BULK
+  set ip dscp af11
+
+! total guaranteed = 70%
+policy-map WAN-OUT
+ class EG-CONTROL
+  bandwidth percent 10
+ class EG-IOT
+  bandwidth percent 25
+ class EG-BUSINESS
+  bandwidth percent 25
+ class EG-MGMT
+  bandwidth percent 5
+ class EG-BULK
+  bandwidth percent 5
+ class class-default
+  fair-queue
+
+interface GigabitEthernet0/0
+ service-policy input MARK-IN
+! Warsaw server interface (DNS, Email, Web) - added when the servers were created
+interface GigabitEthernet0/1
+ service-policy input MARK-IN
+interface GigabitEthernet0/0/0
+ bandwidth 2000
+end
+! NOT applied (see note above). On real equipment:
+!   interface GigabitEthernet0/0/0
+!    service-policy output WAN-OUT
+
+========================================================================
+== MUNICH (BR2)
+========================================================================
+
+enable
+configure terminal
+
+ip access-list extended QOS-IOT
+ permit ip 192.168.203.32 0.0.0.31 any
+ permit ip any 192.168.203.32 0.0.0.31
+class-map match-any CM-IOT
+ match access-group name QOS-IOT
+class-map match-any EG-IOT
+ match ip dscp af41
+
+policy-map MARK-IN
+ class CM-IOT
+  set ip dscp af41
+ class CM-BUSINESS
+  set ip dscp af21
+ class CM-MGMT
+  set ip dscp cs2
+ class CM-BULK
+  set ip dscp af11
+
+! total guaranteed = 70%
+policy-map WAN-OUT
+ class EG-CONTROL
+  bandwidth percent 10
+ class EG-IOT
+  bandwidth percent 15
+ class EG-BUSINESS
+  bandwidth percent 30
+ class EG-MGMT
+  bandwidth percent 5
+ class EG-BULK
+  bandwidth percent 10
+ class class-default
+  fair-queue
+
+! The policy goes on the PHYSICAL port: Packet Tracer rejects service-policy on sub-interfaces (Gi0/1.10 ...)
+interface GigabitEthernet0/0
+ service-policy input MARK-IN
+interface GigabitEthernet0/1
+ service-policy input MARK-IN
+! Munich server interface (DNS, Email, Web) - added when the servers were created
+interface GigabitEthernet0/2
+ service-policy input MARK-IN
+interface GigabitEthernet0/0/0
+ bandwidth 2000
+end
+! NOT applied (see note above). On real equipment:
+!   interface GigabitEthernet0/0/0
+!    service-policy output WAN-OUT
+
+========================================================================
+== VAULT (Vault-RT-WAN) - no IoT devices, so no IoT class
+========================================================================
+
+enable
+configure terminal
+
+policy-map MARK-IN
+ class CM-BUSINESS
+  set ip dscp af21
+ class CM-MGMT
+  set ip dscp cs2
+ class CM-BULK
+  set ip dscp af11
+
+! total guaranteed = 65%
+policy-map WAN-OUT
+ class EG-CONTROL
+  bandwidth percent 10
+ class EG-BUSINESS
+  bandwidth percent 35
+ class EG-MGMT
+  bandwidth percent 5
+ class EG-BULK
+  bandwidth percent 15
+ class class-default
+  fair-queue
+
+interface GigabitEthernet0/1
+ service-policy input MARK-IN
+interface GigabitEthernet0/0/0
+ bandwidth 2000
+end
+! NOT applied (see note above). On real equipment:
+!   interface GigabitEthernet0/0/0
+!    service-policy output WAN-OUT
+
+========================================================================
+== VERIFICATION COMMANDS
+========================================================================
+show policy-map                                   (all policy maps)
+show policy-map WAN-OUT                           (egress design)
+show policy-map interface GigabitEthernet0/0      (ingress marking counters, per class)
+show class-map
+show ip eigrp neighbors                           (tunnels stable: uptime keeps growing)
+show ip ospf neighbor

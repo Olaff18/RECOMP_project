@@ -1356,3 +1356,269 @@ What the screenshots cover for Oporto in Sprint 3:
 - HTTP/HTTPS, FTP and Email are turned on, with a client test for each.
 
 The DNS forwarding limitation from section 3.8 still applies. The Syslog screenshot is just an example of the messages the server receives.
+
+---
+
+### 4. QoS - Quality of Service (Michał Binek)
+
+#### 4.1 Traffic analysis and classification
+
+QoS decides which traffic is treated first when a link is busy. We identified the traffic generated at the four sites and grouped it into five categories. Each category is recognised by protocol and port number (access lists) and marked with a DSCP value, so that the next router knows how to treat it.
+
+| Category | Traffic (how it is recognised) | DSCP | Needs preferential treatment? | Reason |
+| --- | --- | --- | --- | --- |
+| Control | Routing protocols of the routers themselves (EIGRP, OSPF) | CS6 | Yes, highest | If routing packets are lost the network reconverges and users lose connectivity |
+| IoT | IoT devices and IoT servers (by address: Oporto *10.42.59.224/28* and DMZ IoT server *192.168.3.6*, Warsaw *192.168.103.32/27*, Munich *192.168.203.32/27*) | AF41 | Yes | Small packets, sensors and alarms (smoke, motion, siren) must arrive with low delay and loss |
+| Business | DNS (udp 53), HTTP (80), HTTPS (443), SMTP (25), POP3 (110) | AF21 | Yes, medium | The services users depend on every day |
+| Management | Syslog (udp 514) and ICMP (ping) | CS2 | Low | Needed for monitoring, but small and not time sensitive |
+| Bulk | FTP (tcp 20/21) | AF11 | No (lowest) | Large transfers that tolerate delay and must not hurt the other classes |
+| Everything else | - | default (0) | No | Best effort, shares the remaining bandwidth with *fair-queue* |
+
+The categories are the same on all sites, but the bandwidth shares are different, because each site has different traffic (see 4.2).
+
+#### 4.2 Policy design and justification
+
+The policy has two steps, as is usual in QoS design:
+
+1. **Mark where traffic enters the router** (policy *MARK-IN*, applied *input* on the LAN-facing interfaces). The traffic is classified by the access lists and a DSCP value is written in its IP header. The IoT class is checked first, so IoT traffic is not taken by a more general rule.
+2. **Queue where traffic leaves to the WAN** (policy *WAN-OUT*, designed for the *output* of the WAN interface *Gi0/0/0*). Each class gets a guaranteed share of the link. The WAN is set to *bandwidth 2000* (2 Mbps), the speed of the service provider link, because the percentages are calculated from this value.
+
+The guaranteed shares per site (Cisco IOS only allows 75% of the link to be reserved, so the rest stays free for *class-default*):
+
+| Class | Oporto | Warsaw | Munich | Vault |
+| --- | --- | --- | --- | --- |
+| Control (CS6) | 10% | 10% | 10% | 10% |
+| IoT (AF41) | 10% | 25% | 15% | - |
+| Business (AF21) | 35% | 25% | 30% | 35% |
+| Management (CS2) | 5% | 5% | 5% | 5% |
+| Bulk (AF11) | 10% | 5% | 10% | 15% |
+| Total guaranteed | 70% | 70% | 70% | 65% |
+| Rest | fair-queue | fair-queue | fair-queue | fair-queue |
+
+Why these values:
+- **Oporto (HQ)** has the most users and the servers (DNS, Web, Email, FTP), so Business gets the biggest share. IoT is smaller because the IoT devices send few packets.
+- **Warsaw** has an IoT network with alarm devices (motion detector, siren, webcam), so IoT gets a larger share (25%) and Bulk a small one (5%).
+- **Munich** has IoT (temperature, heater, AC) and users, so it is in between.
+- **The Vault** has no IoT devices, only servers in the DMZ and internal hosts, so it has no IoT class, and Bulk gets more (15%) because of the FTP server.
+- **Delay, jitter and loss:** Control and IoT are small packets that need low delay, so they are separate and guaranteed. Bulk transfers create queues and delay, so they get the lowest share and cannot take bandwidth from the others. Because bandwidth is *guaranteed* and not capped, a class can use unused bandwidth of the others when the link is free.
+
+#### 4.3 Implementation
+
+Main commands and what they do:
+
+| Command | Purpose |
+| --- | --- |
+| *ip access-list extended QOS-...* | Describes which traffic belongs to a category (protocol and port, or address) |
+| *class-map match-any CM-...* | Creates a class for ingress: "traffic that matches this access list" |
+| *class-map match-any EG-...* + *match ip dscp ...* | Creates a class for egress: "traffic that arrives with this DSCP mark" |
+| *policy-map MARK-IN* + *set ip dscp ...* | Writes the DSCP value in the packets of each class |
+| *policy-map WAN-OUT* + *bandwidth percent N* | Guarantees N% of the link to a class |
+| *class class-default* + *fair-queue* | Shares what is left fairly between the remaining flows |
+| *service-policy input MARK-IN* | Activates the marking on a LAN-facing interface |
+| *service-policy output WAN-OUT* | Activates the queuing on the WAN interface |
+| *bandwidth 2000* | Tells the router the WAN speed (2 Mbps), so percentages become kbps |
+
+The complete commands per router are in *ConfigFIles_Sprint3/QoS.txt*. As an example, this is the QoS configuration of the Oporto router (the other routers use the same structure, with their own IoT addresses and bandwidth shares):
+
+```
+ip access-list extended QOS-BUSINESS
+ permit udp any any eq domain
+ permit udp any eq domain any
+ permit tcp any any eq www
+ permit tcp any eq www any
+ permit tcp any any eq 443
+ permit tcp any eq 443 any
+ permit tcp any any eq smtp
+ permit tcp any any eq pop3
+ip access-list extended QOS-MGMT
+ permit udp any any eq 514
+ permit icmp any any
+ip access-list extended QOS-BULK
+ permit tcp any any eq 20
+ permit tcp any any eq ftp
+ permit tcp any eq 20 any
+ permit tcp any eq ftp any
+ip access-list extended QOS-IOT
+ permit ip 10.42.59.224 0.0.0.15 any
+ permit ip any 10.42.59.224 0.0.0.15
+ permit ip host 192.168.3.6 any
+ permit ip any host 192.168.3.6
+!
+class-map match-any CM-IOT
+ match access-group name QOS-IOT
+class-map match-any CM-BUSINESS
+ match access-group name QOS-BUSINESS
+class-map match-any CM-MGMT
+ match access-group name QOS-MGMT
+class-map match-any CM-BULK
+ match access-group name QOS-BULK
+class-map match-any EG-CONTROL
+ match ip dscp cs6
+class-map match-any EG-IOT
+ match ip dscp af41
+class-map match-any EG-BUSINESS
+ match ip dscp af21
+class-map match-any EG-MGMT
+ match ip dscp cs2
+class-map match-any EG-BULK
+ match ip dscp af11
+!
+policy-map MARK-IN
+ class CM-IOT
+  set ip dscp af41
+ class CM-BUSINESS
+  set ip dscp af21
+ class CM-MGMT
+  set ip dscp cs2
+ class CM-BULK
+  set ip dscp af11
+policy-map WAN-OUT
+ class EG-CONTROL
+  bandwidth percent 10
+ class EG-IOT
+  bandwidth percent 10
+ class EG-BUSINESS
+  bandwidth percent 35
+ class EG-MGMT
+  bandwidth percent 5
+ class EG-BULK
+  bandwidth percent 10
+ class class-default
+  fair-queue
+!
+interface GigabitEthernet0/0
+ service-policy input MARK-IN
+interface GigabitEthernet0/1
+ service-policy input MARK-IN
+interface GigabitEthernet0/2
+ service-policy input MARK-IN
+interface GigabitEthernet0/0/0
+ bandwidth 2000
+! service-policy output WAN-OUT  -> defined but not attached (see 4.4)
+```
+
+*MARK-IN* is applied on Oporto *Gi0/0*, *Gi0/1*, *Gi0/2*, on Warsaw *Gi0/0* and *Gi0/1* (servers), on Munich *Gi0/0*, *Gi0/1* and *Gi0/2* (servers), and on the Vault *Gi0/1*.
+
+Evidence:
+
+- Policy design on Oporto (*show policy-map WAN-OUT*):
+
+![](prints/qos/Oporto-WAN-OUT.png)
+
+- Marking counters on a LAN interface (*show policy-map interface ...*), showing the traffic matched by each class:
+
+![](prints/qos/MARK-IN-counters.png)
+
+#### 4.4 Packet Tracer limitations and a problem we found
+
+| Limitation | What happened | What we did |
+| --- | --- | --- |
+| *service-policy* on sub-interfaces | Rejected (*Invalid input*) on *Gi0/1.100* and similar | Applied the policy on the physical interface (*Gi0/1*), which covers all the sub-interfaces |
+| Tunnel interfaces | Accept only *ip address* | Policy applied on the physical WAN interface instead |
+| DSCP inside GRE | The GRE tunnels do not carry the DSCP mark, so tunnel traffic is not matched by the egress classes (counters stayed at 0 for tunnel traffic; non-tunnel traffic was matched) | Documented. On real routers *qos pre-classify* is used |
+| No real congestion | Packet Tracer does not simulate a full link, so queue behaviour cannot be shown with load | Shown through the class counters and the policy design |
+| *show running-config interface X* and *logging trap informational* | Not supported | Used *show running-config \| begin interface X* and the default log level |
+| **WAN-OUT on the WAN interface made the tunnels flap** | After attaching *WAN-OUT* to *Gi0/0/0*, the EIGRP neighbours on the tunnels went down and up every ~18 s (*retry limit exceeded*) and the OSPF neighbour of Warsaw stayed in EXSTART/EXCHANGE | See below |
+
+**The problem.** Our first version of *WAN-OUT* had a strict-priority class for control traffic (*priority percent 5*, which on a 2 Mbps link is limited to 100 kbps). The routers of all four sites began to lose their EIGRP/OSPF neighbours on the GRE tunnels. We checked that the WAN ACLs (*OUTSIDE-IN*, *Vault-Inbound-ACL*) permit GRE correctly, that the tunnels have the same MTU on both ends and that no hello/hold timer was changed, so the QoS policy was the only change on the WAN path. Removing the policy from *Gi0/0/0* on all four routers made the tunnels stable at once (EIGRP uptime kept growing and OSPF reached FULL).
+
+We tried a softer version, replacing *priority percent 5* by *bandwidth percent 10* (a guaranteed share without a hard limit). It was stable in our running session, but the flapping returned when the project was reopened, and stopped only when the policy was removed again from **both ends** of the link. We could not prove which packets Packet Tracer was dropping (the *EG-CONTROL* counter stayed at 0, so the routing packets were not even matched by that class), so we report it as an observed limitation and not as a proven cause.
+
+**Final state.** The classification and marking (*MARK-IN*) are active on all sites. The queuing policy *WAN-OUT* is configured and verified with *show policy-map*, but it is **not attached** to the WAN interface of the routers in the delivered project, to keep the WAN stable. On real equipment the only step missing is *service-policy output WAN-OUT* on *Gi0/0/0*. The lesson for a real network is to test a QoS policy on a WAN link in a lab before the production deployment, and to keep control traffic in a guaranteed class.
+
+---
+
+### 5. Security Issues - Michał Binek's part
+
+The assignment asks the team to analyse the whole RECOMP WAN, find weak spots and implement countermeasures. This section describes the weak spots found and solved by Michał Binek (device hardening, DMZ and gateway protection, QoS) and lists the open points found while analysing the network. The other members add their own site's problems in section 5.2.
+
+#### 5.1 Weak spots found (Michał Binek)
+
+| # | Problem | Where | Risk | Countermeasure | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | No password on privileged mode and the console; plain-text passwords in the config | All routers, Campus1, R1, MLS1-5 | Anyone with console access controls the device; passwords visible in the config | *enable secret*, local user with *username admin secret*, *login local* on console and vty, *service password-encryption* | Solved |
+| 2 | Remote access with Telnet (clear text, credentials captured on the network) | vty lines of all routers and MLS | Passwords sniffed | SSH version 2 only (*ip ssh version 2*, RSA key, *transport input ssh*) | Solved |
+| 3 | No warning banner | All devices | No legal notice for unauthorised access | *banner motd* "Authorised access only - RECOMP M1B03" | Solved |
+| 4 | No central logs: events and attacks are not recorded | All routers and MLS | Incidents are not detected or investigated | Syslog server *Oporto-Syslog* (10.42.59.211), *service timestamps log datetime msec*, *logging host* on every device | Solved (R1 was added last and reports to the same server) |
+| 5 | DMZ servers (192.168.3.0/27) could reach the internal networks | Oporto router, interface *Gi0/2* | If a DMZ server is compromised, the attacker can move to the internal LAN | ACL *DMZ-IN*: DNS answers and established replies allowed, access to 10/8, 172.16/12, 192.168/16 and 192.186/16 denied, Internet allowed | Solved |
+| 6 | Internal LANs could reach the new gateways (DMZ 192.168.3.1 and Vault 10.31.111.1 / .6) | Oporto, Warsaw, Munich and Campus1 LAN ACLs | Direct attacks and scans against the routers | Three *deny* lines added at the top of *MLS1-IN*, *MLS2-IN*, *MLS3-IN*, *STAFF-IN*, *ACCOUNTING-IN*, *HR-IN*, *CAMPUS1-IN*, *USERS-IN* and *BR2-IN* | Solved |
+| 7 | The Vault WAN ACL was written but not applied | Vault router, *Gi0/0/0* | The Vault accepted spoofed or unwanted traffic from the Internet | *ip access-group Vault-Inbound-ACL in* (anti-spoofing, GRE only from the three tunnel peers, replies only) | Solved |
+| 8 | Routing messages are not authenticated on the GRE tunnels | Oporto, Warsaw, Munich and Vault tunnels | A device that reaches the tunnel could inject false routes | EIGRP MD5 / OSPF authentication on the tunnels | Open (EIGRP MD5 exists only on the Munich-Campus1 link) |
+| 9 | Key string of the EIGRP key chain is stored in the configuration | Munich (*key chain EIGRP*) | After *service password-encryption* it only has weak type 7 protection, and Packet Tracer shows it without the type marker | Key chain with a strong key; the other side (Campus1) must use the same | Open (the Campus1 router has no matching key chain) |
+| 10 | WAN queuing policy (*WAN-OUT*) disturbed the tunnels | All 4 routers, *Gi0/0/0* | Availability: the WAN routing was unstable | Policy removed from the WAN interface, documented in section 4.4 | Solved (limitation documented) |
+| 11 | No default route on Oporto and Warsaw | Oporto and Warsaw routers | Internet access does not work for those sites in Packet Tracer | *ip route 0.0.0.0 0.0.0.0 <next hop>* | Open (to be set by the site owners) |
+
+Design decisions that look like problems but are intentional: the router-protection ACLs block SSH from the LANs to the routers, so the routers are managed from the console. SSH is enabled so it can be used from a management host when needed.
+
+**Configuration (all devices; the full commands are in *ConfigFIles_Sprint3/Security.txt*):**
+
+```
+enable secret cisco
+service password-encryption
+username admin secret cisco
+ip domain-name recomp.com
+crypto key generate rsa            (modulus 1024)
+ip ssh version 2
+banner motd #Authorised access only - RECOMP M1B03#
+line con 0
+ login local
+line vty 0 4
+ login local
+ transport input ssh
+service timestamps log datetime msec
+logging host 10.42.59.211
+```
+
+DMZ protection on the Oporto router:
+
+```
+ip access-list extended DMZ-IN
+ permit udp host 192.168.3.2 any eq domain
+ permit udp host 192.168.3.2 eq domain any
+ permit tcp 192.168.3.0 0.0.0.31 any established
+ permit icmp 192.168.3.0 0.0.0.31 any echo-reply
+ deny ip 192.168.3.0 0.0.0.31 10.0.0.0 0.255.255.255
+ deny ip 192.168.3.0 0.0.0.31 172.16.0.0 0.15.255.255
+ deny ip 192.168.3.0 0.0.0.31 192.168.0.0 0.0.255.255
+ deny ip 192.168.3.0 0.0.0.31 192.186.0.0 0.0.255.255
+ permit ip 192.168.3.0 0.0.0.31 any
+ deny ip any any
+interface GigabitEthernet0/2
+ ip access-group DMZ-IN in
+```
+
+Protection of the new gateways (lines added at the top of the LAN ACLs listed in problem 6) and of the Vault WAN port:
+
+```
+ip access-list extended MLS1-IN
+ 5 deny ip any host 192.168.3.1
+ 6 deny ip any host 10.31.111.1
+ 7 deny ip any host 10.31.111.6
+!
+interface GigabitEthernet0/0/0        (Vault router)
+ ip access-group Vault-Inbound-ACL in
+```
+
+**Checks (evidence):**
+
+- SSH version 2 enabled and the login prompt (*show ip ssh*, login with the local user):
+
+![](prints/security/ssh.png)
+
+- DMZ ACL with the match counters (*show ip access-lists DMZ-IN*):
+
+![](prints/security/DMZ-IN.png)
+
+- Syslog server receiving the messages of the routers:
+
+![](prints/security/syslog.png)
+
+- Stable tunnels after the QoS change (*show ip eigrp neighbors* and *show ip ospf neighbor*):
+
+![](prints/security/neighbors.png)
+
+The commands are in *ConfigFIles_Sprint3/Security.txt*.
+
+#### 5.2 Weak spots found by the other members
+
+*(To be completed by each member for their own site: problem, where, risk, countermeasure, status. Nuno - the Vault, Francisco - Oporto, João - Warsaw and Munich, as agreed in the team split.)*
