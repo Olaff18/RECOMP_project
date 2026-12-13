@@ -1528,11 +1528,55 @@ We tried a softer version, replacing *priority percent 5* by *bandwidth percent 
 
 ---
 
-### 5. Security Issues - Michał Binek's part
+### 5. Security Issues
 
-The assignment asks the team to analyse the whole RECOMP WAN, find weak spots and implement countermeasures. This section describes the weak spots found and solved by Michał Binek (device hardening, DMZ and gateway protection, QoS) and lists the open points found while analysing the network. The other members add their own site's problems in section 5.2.
+#### 5.1 General analysis
 
-#### 5.1 Weak spots found (Michał Binek)
+Because of the new equipment, services and networks introduced in this sprint (the Vault, the DMZ servers, the IoT networks and the servers of Warsaw and Munich), the existing ACLs had to be adjusted. The assignment also asks the team to analyse the entire RECOMP WAN, find the potential weak spots in terms of security, and implement the countermeasures where possible. The analysis was carried out only inside the scope of the RECOMP discipline, on the Packet Tracer network.
+
+**Method.** Each member reviewed the configuration of the devices of their area (running configuration of the routers and multilayer switches, the ACLs and where they are applied, the tunnels and routing protocols, and the services of the servers), and tested what the network allows and what it blocks. Every problem found is registered with the same fields: the problem, where it is, the risk it creates, the countermeasure applied, and its status.
+
+**Areas analysed.**
+
+| Area | What was checked |
+| --- | --- |
+| Device access | Passwords, remote access (Telnet or SSH), warning banner, privileged mode |
+| Logging and monitoring | Central syslog server, time stamps on the log messages |
+| Segmentation | DMZ separated from the internal networks, access between sites and to the gateways of the new networks |
+| WAN edge | Anti-spoofing and ACLs on the WAN interfaces, GRE tunnels only from the known peers |
+| Routing | Authentication of the routing protocols, default routes |
+| Availability | Effect of the configuration (for example QoS) on the stability of the tunnels |
+| Switching | Port security, DHCP snooping and the unused ports (Sprint 2 work, reviewed again) |
+
+**Status values used in the tables:** *Solved* (countermeasure applied and verified), *Open* (problem identified, countermeasure not applied yet), *Limitation* (cannot be done in Packet Tracer, documented).
+
+**Where each member's findings are:** the Vault in 5.2 (Nuno Cunha), Warsaw and Munich in 5.3 (João Fernandes), Oporto in 5.4 (Francisco Magalhães), and the device hardening, DMZ and gateway protection and the QoS findings in 5.5 (Michał Binek). The Oporto DMZ ACL (*DMZ-IN*) and the *deny* lines that protect the new gateways were configured by Michał Binek and are described in 5.5.
+
+#### 5.2 The Vault (Nuno Cunha)
+
+*To be completed by Nuno Cunha: problems found in this area, the risk, the countermeasure applied and its status, in the same table format used in 5.5.*
+
+| # | Problem | Where | Risk | Countermeasure | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | *(to be completed)* | | | | |
+
+#### 5.3 Warsaw and Munich (João Fernandes)
+
+*To be completed by João Fernandes: problems found in this area, the risk, the countermeasure applied and its status, in the same table format used in 5.5.*
+
+| # | Problem | Where | Risk | Countermeasure | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | *(to be completed)* | | | | |
+
+#### 5.4 Oporto (HQ) (Francisco Magalhães)
+
+*To be completed by Francisco Magalhães: problems found in this area, the risk, the countermeasure applied and its status, in the same table format used in 5.5.*
+
+| # | Problem | Where | Risk | Countermeasure | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | *(to be completed)* | | | | |
+
+#### 5.5 Michał Binek - device hardening, DMZ and gateway protection, QoS
 
 | # | Problem | Where | Risk | Countermeasure | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -1618,7 +1662,3 @@ interface GigabitEthernet0/0/0        (Vault router)
 ![](prints/security/neighbors.png)
 
 The commands are in *ConfigFIles_Sprint3/Security.txt*.
-
-#### 5.2 Weak spots found by the other members
-
-*(To be completed by each member for their own site: problem, where, risk, countermeasure, status. Nuno - the Vault, Francisco - Oporto, João - Warsaw and Munich, as agreed in the team split.)*
