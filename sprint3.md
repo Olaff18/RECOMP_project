@@ -1554,7 +1554,7 @@ Because of the new equipment, services and networks introduced in this sprint (t
 
 #### 5.2 The Vault (Nuno Cunha)
 
-*To be completed by Nuno Cunha: problems found in this area, the risk, the countermeasure applied and its status, in the same table format used in 5.5.*
+*Nuno, please complete this section with the security problems you found in the Vault (what the problem is, where it is, the risk, the countermeasure you applied and its status), using the same table as in 5.5.*
 
 | # | Problem | Where | Risk | Countermeasure | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -1562,7 +1562,7 @@ Because of the new equipment, services and networks introduced in this sprint (t
 
 #### 5.3 Warsaw and Munich (João Fernandes)
 
-*To be completed by João Fernandes: problems found in this area, the risk, the countermeasure applied and its status, in the same table format used in 5.5.*
+*João, please complete this section with the security problems you found in Warsaw and Munich (what the problem is, where it is, the risk, the countermeasure you applied and its status), using the same table as in 5.5.*
 
 | # | Problem | Where | Risk | Countermeasure | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -1570,7 +1570,7 @@ Because of the new equipment, services and networks introduced in this sprint (t
 
 #### 5.4 Oporto (HQ) (Francisco Magalhães)
 
-*To be completed by Francisco Magalhães: problems found in this area, the risk, the countermeasure applied and its status, in the same table format used in 5.5.*
+*Francisco, please complete this section with the security problems you found in Oporto (what the problem is, where it is, the risk, the countermeasure you applied and its status), using the same table as in 5.5.*
 
 | # | Problem | Where | Risk | Countermeasure | Status |
 | --- | --- | --- | --- | --- | --- |
