@@ -351,9 +351,7 @@ To verify the configuration, the following tests were carried out:
 
 As is presented, connectivity was achieved.
 
-### 1. DNS configuration in the Vault
-
-#### 5.6 DNS configuration
+#### 1.8 DNS configuration in the Vault
 
 The DNS server in the DMZ (*10.31.111.5* / *2001:AAA:1:10::5*) is responsible for the Vault's domain and its subdomains:
 - *vault.recomp2627m1b03.recomp.com*
