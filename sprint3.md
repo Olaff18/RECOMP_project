@@ -6,7 +6,7 @@
 | --------------------- | -------------- | -------------------------- |
 | Nuno Cunha            | 1211689        |  *The Vault*  |
 | *João Fernandes*      | *1211681*      | *Warsaw (BR1)*  *Munich (BR2)*           |
-| *Michał Binek*        | *1260224*      |              |
+| *Michał Binek*        | *1260224*      | *QoS (all sites) and Security Issues (shared section)* |
 | *Francisco Magalhães* | *1170589*      |  *Oporto (HQ)* |
 
 
